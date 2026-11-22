@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>书屋</title>
+<meta name="theme-color" content="#2b3a55">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="书屋">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<style>
+*{box-sizing:border-box}
+:root{--bg:#f6f3ec;--card:#fffdf8;--text:#2a2622;--muted:#8a8178;--line:#e6dfd2;--accent:#2b3a55;--accent2:#c2703d;--shadow:0 2px 10px rgba(60,40,20,.08)}
+@media (prefers-color-scheme:dark){:root{--bg:#1b1c1f;--card:#25262a;--text:#e8e4dc;--muted:#9a948a;--line:#35363b;--accent:#9fb4d8;--accent2:#e09a6a;--shadow:0 2px 10px rgba(0,0,0,.3)}}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Noto Sans CJK SC","Microsoft YaHei",sans-serif;-webkit-text-size-adjust:100%}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(env(safe-area-inset-top) + 10px) 16px 8px;border-bottom:1px solid var(--line)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:8px;max-width:1000px;margin:0 auto}
+.brand{font-size:22px;font-weight:700;letter-spacing:2px;font-family:"Songti SC","Noto Serif CJK SC",serif}
+nav{display:flex;gap:4px}
+nav button{border:0;background:none;padding:6px 12px;border-radius:999px;color:var(--muted)}
+nav button.on{background:var(--accent);color:var(--bg)}
+main{max-width:1000px;margin:0 auto;padding:14px 16px calc(env(safe-area-inset-bottom) + 40px)}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.search{flex:1 1 200px;min-width:0;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.btn{border:1px solid var(--line);background:var(--card);padding:8px 14px;border-radius:10px;white-space:nowrap}
+.btn.primary{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+.btn.danger{color:#c0392b}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.chip{border:1px solid var(--line);background:var(--card);padding:5px 12px;border-radius:999px;font-size:14px;color:var(--muted)}
+.chip.on{border-color:var(--accent);color:var(--accent);font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:14px}
+.card{background:var(--card);border-radius:12px;box-shadow:var(--shadow);overflow:hidden;cursor:pointer;display:flex;flex-direction:column}
+.cover{aspect-ratio:3/4;display:flex;flex-direction:column;justify-content:space-between;padding:14px 12px;color:#fff;position:relative}
+.cover .ct{font-family:"Songti SC","Noto Serif CJK SC",serif;font-weight:700;font-size:17px;line-height:1.35;word-break:break-all;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.cover .ca{font-size:12px;opacity:.85}
+.cover .ebook{position:absolute;top:8px;right:8px;font-size:11px;background:rgba(0,0,0,.25);padding:2px 6px;border-radius:6px}
+.meta{padding:8px 10px 10px;font-size:13px}
+.meta .t{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta .row{display:flex;justify-content:space-between;align-items:center;margin-top:4px;color:var(--muted);font-size:12px}
+.bar{height:4px;background:var(--line);border-radius:4px;margin-top:6px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent2)}
+.badge{font-size:11px;padding:1px 7px;border-radius:6px;border:1px solid currentColor}
+.s-want{color:#7a8ca8}.s-reading{color:var(--accent2)}.s-done{color:#4f8a5b}
+.empty{text-align:center;color:var(--muted);padding:60px 10px;line-height:1.9}
+dialog{border:0;border-radius:16px;padding:0;width:min(520px,94vw);max-height:90vh;background:var(--card);color:var(--text);box-shadow:0 10px 40px rgba(0,0,0,.3)}
+dialog::backdrop{background:rgba(0,0,0,.4)}
+.dlg{padding:18px;overflow:auto;max-height:90vh}
+.dlg h3{margin:0 0 12px}
+.f{display:block;margin-bottom:10px;font-size:13px;color:var(--muted)}
+.f input,.f select,.f textarea{display:block;width:100%;margin-top:4px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text)}
+.f textarea{min-height:80px;resize:vertical}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stars{display:flex;gap:4px;margin-top:4px}
+.stars button{border:0;background:none;font-size:22px;padding:0;color:var(--line)}
+.stars button.on{color:#e0a43a}
+.acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:12px}
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;margin-bottom:18px}
+.stat{background:var(--card);border-radius:12px;padding:14px;box-shadow:var(--shadow)}
+.stat b{display:block;font-size:26px;color:var(--accent)}
+.stat span{font-size:13px;color:var(--muted)}
+.panel{background:var(--card);border-radius:12px;padding:14px 16px;box-shadow:var(--shadow);margin-bottom:14px;line-height:1.7}
+.panel h4{margin:0 0 8px}
+.muted{color:var(--muted);font-size:13px}
+.months{display:flex;align-items:flex-end;gap:6px;height:120px;margin-top:10px}
+.months div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-size:11px;color:var(--muted)}
+.months i{display:block;width:100%;background:var(--accent2);border-radius:4px 4px 0 0;min-height:2px}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 24px);transform:translateX(-50%);background:var(--text);color:var(--bg);padding:8px 16px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50;max-width:90vw;text-align:center}
+#toast.show{opacity:1}
+#reader{position:fixed;inset:0;z-index:20;display:none;flex-direction:column;--rbg:#f4ecd8;--rtext:#4a3c2a;background:var(--rbg);color:var(--rtext)}
+#reader.open{display:flex}
+#reader.th-light{--rbg:#ffffff;--rtext:#222}
+#reader.th-sepia{--rbg:#f4ecd8;--rtext:#4a3c2a}
+#reader.th-green{--rbg:#cfe6cf;--rtext:#233523}
+#reader.th-dark{--rbg:#141414;--rtext:#b9b4aa}
+.rbar{display:flex;align-items:center;gap:6px;padding:calc(env(safe-area-inset-top) + 6px) 10px 6px;border-bottom:1px solid rgba(128,128,128,.2)}
+.rbar.bottom{border-bottom:0;border-top:1px solid rgba(128,128,128,.2);padding:6px 10px calc(env(safe-area-inset-bottom) + 6px)}
+.rbar button{border:0;background:none;padding:6px 10px;border-radius:8px;color:var(--rtext);font-size:15px}
+.rbar .rt{flex:1;text-align:center;font-size:13px;opacity:.7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#rscroll{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch}
+#rcontent{max-width:720px;margin:0 auto;padding:20px 22px 60px;font-family:"Songti SC","Noto Serif CJK SC","Source Han Serif SC",serif;text-align:justify;word-break:break-word}
+#rcontent p{margin:0 0 .9em;text-indent:2em}
+#rcontent h1,#rcontent h2,#rcontent h3,#rcontent h4{text-indent:0;line-height:1.4;margin:.6em 0 1em}
+#rcontent img{max-width:100%;height:auto;display:block;margin:1em auto}
+.rnav{display:flex;justify-content:space-between;gap:12px;margin-top:30px}
+.rnav button{flex:1;border:1px solid rgba(128,128,128,.35);background:none;color:var(--rtext);padding:10px;border-radius:10px}
+.rnav button:disabled{opacity:.35}
+.sheet{position:absolute;left:0;right:0;bottom:0;max-height:70vh;overflow:auto;background:var(--rbg);color:var(--rtext);border-top:1px solid rgba(128,128,128,.3);box-shadow:0 -8px 30px rgba(0,0,0,.2);padding:14px 16px calc(env(safe-area-inset-bottom) + 14px);display:none;border-radius:14px 14px 0 0}
+.sheet.open{display:block}
+.sheet .item{padding:10px 4px;border-bottom:1px solid rgba(128,128,128,.15);cursor:pointer;font-size:15px}
+.sheet .item.cur{font-weight:700;color:#c2703d}
+.srow{display:flex;align-items:center;gap:10px;margin:10px 0;flex-wrap:wrap}
+.srow button{border:1px solid rgba(128,128,128,.35);background:none;color:var(--rtext);padding:6px 14px;border-radius:8px}
+.srow .sw{width:34px;height:34px;border-radius:50%;border:2px solid rgba(128,128,128,.4);padding:0}
+.srow .sw.on{border:3px solid #c2703d}
+input[type=range]{flex:1}
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <div class="brand">书屋</div>
+    <nav>
+      <button data-v="shelf" class="on">书架</button>
+      <button data-v="stats">统计</button>
+      <button data-v="data">备份</button>
+    </nav>
+  </div>
+</header>
+<main id="main"></main>
+
+<input type="file" id="fileIn" accept=".txt,.epub,text/plain,application/epub+zip" multiple hidden>
+<input type="file" id="attachIn" accept=".txt,.epub,text/plain,application/epub+zip" hidden>
+<input type="file" id="backupIn" accept=".json,application/json" hidden>
+
+<dialog id="dlg"><div class="dlg" id="dlgBody"></div></dialog>
+<div id="toast"></div>
+
+<div id="reader">
+  <div class="rbar">
+    <button id="rBack">‹ 书架</button>
+    <div class="rt" id="rTitle"></div>
+    <button id="rTocBtn">目录</button>
+    <button id="rSetBtn">Aa</button>
+  </div>
+  <div id="rscroll"><div id="rcontent"></div></div>
+  <div class="rbar bottom">
+    <button id="rPrev">上一章</button>
+    <div class="rt" id="rProg"></div>
+    <button id="rNext">下一章</button>
+  </div>
+  <div class="sheet" id="rToc"></div>
+  <div class="sheet" id="rSet">
+    <div class="srow"><span style="width:56px">字号</span><button id="fsDown">A−</button><span id="fsVal" style="min-width:30px;text-align:center"></span><button id="fsUp">A+</button></div>
+    <div class="srow"><span style="width:56px">行距</span><input type="range" id="lhIn" min="1.4" max="2.4" step="0.1"></div>
+    <div class="srow"><span style="width:56px">背景</span>
+      <button class="sw" data-th="light" style="background:#fff"></button>
+      <button class="sw" data-th="sepia" style="background:#f4ecd8"></button>
+      <button class="sw" data-th="green" style="background:#cfe6cf"></button>
+      <button class="sw" data-th="dark" style="background:#141414"></button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ---------- storage (IndexedDB) ---------- */
+const DB_NAME = 'shuwu-db', DB_VER = 1;
+let db;
+function openDB(){
+  return new Promise((res, rej) => {
+    const r = indexedDB.open(DB_NAME, DB_VER);
+    r.onupgradeneeded = () => {
+      const d = r.result;
+      if (!d.objectStoreNames.contains('books')) d.createObjectStore('books', {keyPath:'id'});
+      if (!d.objectStoreNames.contains('content')) d.createObjectStore('content', {keyPath:'id'});
+    };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+function tx(store, mode, fn){
+  return new Promise((res, rej) => {
+    const t = db.transaction(store, mode), s = t.objectStore(store);
+    let out; const r = fn(s);
+    if (r) r.onsuccess = () => { out = r.result; };
+    t.oncomplete = () => res(out);
+    t.onerror = () => rej(t.error);
+    t.onabort = () => rej(t.error || new Error('存储失败，可能是空间不够'));
+  });
+}
+const dbAll = s => tx(s, 'readonly', st => st.getAll());
+const dbGet = (s, id) => tx(s, 'readonly', st => st.get(id));
+const dbPut = (s, v) => tx(s, 'readwrite', st => st.put(v));
+const dbDel = (s, id) => tx(s, 'readwrite', st => st.delete(id));
+
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); };
+const STATUS = {want:'想读', reading:'在读', done:'读过'};
+const COVERS = [['#2b3a55','#41557a'],['#7a3b2e','#a5543f'],['#3e5c45','#5a8064'],['#5b4a7a','#7c68a3'],['#8a6a2f','#b38b42'],['#2f5d6b','#43808f'],['#6b2f4a','#93456a'],['#444','#666']];
+function coverStyle(b){ let h = 0; for (const c of (b.title||'')) h = (h*31 + c.codePointAt(0)) >>> 0; const [a, z] = COVERS[h % COVERS.length]; return `background:linear-gradient(160deg,${a},${z})`; }
+let toastT;
+function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2400); }
+let prefs = {fs:19, lh:1.9, th:'sepia', filter:'all'};
+try { Object.assign(prefs, JSON.parse(localStorage.getItem('shuwu-prefs') || '{}')); } catch(e) {}
+const savePrefs = () => { try { localStorage.setItem('shuwu-prefs', JSON.stringify(prefs)); } catch(e) {} };
+
+/* ---------- ZIP reader (for EPUB) ---------- */
+async function inflateRaw(u8){
+  if (typeof DecompressionStream === 'undefined') throw new Error('这个浏览器太旧，打不开 EPUB，请升级系统，或者先用 TXT');
+  const stream = new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+async function readZip(buf){
+  const u8 = new Uint8Array(buf), dv = new DataView(buf);
+  let eocd = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 70000); i--) { if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; } }
+  if (eocd < 0) throw new Error('不是有效的 EPUB 文件');
+  const count = dv.getUint16(eocd + 10, true);
+  let p = dv.getUint32(eocd + 16, true);
+  const entries = {}, td = new TextDecoder();
+  for (let n = 0; n < count; n++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) break;
+    const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true);
+    const nlen = dv.getUint16(p + 28, true), elen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true);
+    const off = dv.getUint32(p + 42, true);
+    const name = td.decode(u8.subarray(p + 46, p + 46 + nlen));
+    entries[name] = {method, csize, off};
+    p += 46 + nlen + elen + clen;
+  }
+  const findName = name => entries[name] ? name : Object.keys(entries).find(k => k.toLowerCase() === name.toLowerCase());
+  return {
+    async bytes(name){
+      const key = findName(name); if (!key) return null; const e = entries[key];
+      const ln = dv.getUint16(e.off + 26, true), le = dv.getUint16(e.off + 28, true);
+      const start = e.off + 30 + ln + le, data = u8.subarray(start, start + e.csize);
+      if (e.method === 0) return data.slice();
+      if (e.method === 8) return inflateRaw(data);
+      throw new Error('EPUB 压缩格式不支持');
+    },
+    async text(name){ const b = await this.bytes(name); return b ? new TextDecoder().decode(b) : null; }
+  };
+}
+function resolvePath(base, rel){
+  rel = (rel || '').split('#')[0];
+  try { rel = decodeURIComponent(rel); } catch(e) {}
+  const parts = base ? base.split('/').slice(0, -1) : [];
+  for (const seg of rel.split('/')) { if (seg === '..') parts.pop(); else if (seg && seg !== '.') parts.push(seg); }
+  return parts.join('/');
+}
+function parseXML(str, type){
+  let doc = new DOMParser().parseFromString(str, type || 'application/xml');
+  if (doc.getElementsByTagName('parsererror').length) doc = new DOMParser().parseFromString(str, 'text/html');
+  return doc;
+}
+const byLocal = (doc, name) => Array.from(doc.getElementsByTagName('*')).filter(e => e.localName && e.localName.toLowerCase() === name);
+const MIME = {jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',svg:'image/svg+xml'};
+function u8ToB64(u8){ let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+
+async function parseEpub(buf){
+  const zip = await readZip(buf);
+  const contTxt = await zip.text('META-INF/container.xml');
+  if (!contTxt) throw new Error('EPUB 结构不完整');
+  const rootPath = byLocal(parseXML(contTxt), 'rootfile')[0]?.getAttribute('full-path');
+  if (!rootPath) throw new Error('EPUB 结构不完整');
+  const opf = parseXML(await zip.text(rootPath));
+  const title = byLocal(opf, 'title')[0]?.textContent.trim() || '';
+  const author = byLocal(opf, 'creator')[0]?.textContent.trim() || '';
+  const manifest = {};
+  byLocal(opf, 'item').forEach(it => manifest[it.getAttribute('id')] = {href: resolvePath(rootPath, it.getAttribute('href') || ''), type: it.getAttribute('media-type') || '', props: it.getAttribute('properties') || ''});
+  const tocTitles = {};
+  try {
+    const navItem = Object.values(manifest).find(m => m.props.split(/\s+/).includes('nav'));
+    const ncxItem = Object.values(manifest).find(m => m.type === 'application/x-dtbncx+xml');
+    if (navItem) {
+      const nav = parseXML(await zip.text(navItem.href), 'application/xhtml+xml');
+      byLocal(nav, 'a').forEach(a => { const h = a.getAttribute('href'); if (h) { const k = resolvePath(navItem.href, h); if (!tocTitles[k]) tocTitles[k] = a.textContent.trim(); } });
+    } else if (ncxItem) {
+      const ncx = parseXML(await zip.text(ncxItem.href));
+      byLocal(ncx, 'navpoint').forEach(np => { const c = byLocal(np, 'content')[0], l = byLocal(np, 'text')[0]; if (c && l) { const k = resolvePath(ncxItem.href, c.getAttribute('src') || ''); if (!tocTitles[k]) tocTitles[k] = l.textContent.trim(); } });
+    }
+  } catch(e) {}
+  const chapters = [];
+  const spine = byLocal(opf, 'itemref').map(r => manifest[r.getAttribute('idref')]).filter(Boolean);
+  for (const item of spine) {
+    if (!/html|xml/i.test(item.type) && !/\.x?html?$/i.test(item.href)) continue;
+    const raw = await zip.text(item.href); if (!raw) continue;
+    const doc = parseXML(raw, 'application/xhtml+xml');
+    const body = byLocal(doc, 'body')[0]; if (!body) continue;
+    const html = await cleanChapter(body, item.href, zip);
+    const plain = html.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+    if (!plain && !/<img/.test(html)) continue;
+    let t = tocTitles[item.href];
+    if (!t) { const h = byLocal(doc, 'h1')[0] || byLocal(doc, 'h2')[0] || byLocal(doc, 'h3')[0]; t = h ? h.textContent.trim() : ''; }
+    chapters.push({title: (t || plain.slice(0, 18) || ('第 ' + (chapters.length + 1) + ' 节')).slice(0, 60), html});
+  }
+  if (!chapters.length) throw new Error('这本 EPUB 里没找到正文（可能有版权加密）');
+  return {title, author, chapters};
+}
+const KEEP = new Set(['p','h1','h2','h3','h4','h5','h6','br','em','strong','b','i','u','blockquote','ul','ol','li','div','section','span','sup','sub','hr','table','tr','td','th','tbody','thead','pre','code','a','figure','figcaption','small']);
+const DROP = new Set(['script','style','link','meta','iframe','object','embed','head','title','noscript']);
+async function cleanChapter(body, base, zip){
+  const out = document.createElement('div');
+  async function walk(src, dst){
+    for (const n of Array.from(src.childNodes)) {
+      if (n.nodeType === 3) { dst.appendChild(document.createTextNode(n.nodeValue)); continue; }
+      if (n.nodeType !== 1) continue;
+      const tag = (n.localName || '').toLowerCase();
+      if (DROP.has(tag)) continue;
+      if (tag === 'img' || tag === 'image') {
+        const href = n.getAttribute('src') || n.getAttribute('href') || n.getAttribute('xlink:href') || n.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
+        if (href && !/^(https?|data):/i.test(href)) {
+          try {
+            const path = resolvePath(base, href), b = await zip.bytes(path), ext = path.split('.').pop().toLowerCase();
+            if (b && b.length < 3e6 && MIME[ext]) { const img = document.createElement('img'); img.src = 'data:' + MIME[ext] + ';base64,' + u8ToB64(b); img.alt = ''; dst.appendChild(img); }
+          } catch(e) {}
+        }
+        continue;
+      }
+      if (!KEEP.has(tag)) { await walk(n, dst); continue; }
+      const el = document.createElement(tag === 'a' ? 'span' : tag);
+      dst.appendChild(el);
+      await walk(n, el);
+    }
+  }
+  await walk(body, out);
+  return out.innerHTML;
+}
+
+/* ---------- TXT ---------- */
+function decodeText(buf){
+  const u8 = new Uint8Array(buf);
+  if (u8[0] === 0xFF && u8[1] === 0xFE) return new TextDecoder('utf-16le').decode(u8);
+  if (u8[0] === 0xFE && u8[1] === 0xFF) return new TextDecoder('utf-16be').decode(u8);
+  try { return new TextDecoder('utf-8', {fatal:true}).decode(u8); }
+  catch(e) { try { return new TextDecoder('gb18030').decode(u8); } catch(e2) { return new TextDecoder('utf-8').decode(u8); } }
+}
+function parseTxt(text){
+  text = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  const re = /^[ \t\u3000]*(第[零〇一二两三四五六七八九十百千万0-9０-９]+[章回节卷集部篇](?:[ \t\u3000:：、.][^\n]{0,30})?|序章[^\n]{0,20}|楔子[^\n]{0,20}|引子[^\n]{0,20}|尾声[^\n]{0,20}|番外[^\n]{0,30}|Chapter\s+\d+[^\n]{0,40})[ \t\u3000]*$/gim;
+  const marks = []; let m;
+  while ((m = re.exec(text))) marks.push({idx: m.index, title: m[1].trim()});
+  const toHtml = s => s.split('\n').map(l => l.trim()).filter(Boolean).map(l => '<p>' + esc(l) + '</p>').join('');
+  const chapters = [];
+  if (marks.length >= 2) {
+    const pre = text.slice(0, marks[0].idx).trim();
+    if (pre.length > 30) chapters.push({title:'开篇', html: toHtml(pre)});
+    marks.forEach((mk, i) => {
+      const end = i + 1 < marks.length ? marks[i+1].idx : text.length;
+      const body = text.slice(mk.idx, end).split('\n').slice(1).join('\n');
+      chapters.push({title: mk.title.slice(0, 60), html: '<h3>' + esc(mk.title) + '</h3>' + toHtml(body)});
+    });
+  } else {
+    const SIZE = 8000; let pos = 0, n = 1;
+    while (pos < text.length) {
+      let end = Math.min(text.length, pos + SIZE);
+      if (end < text.length) { const nl = text.indexOf('\n', end); end = (nl === -1 || nl > pos + SIZE * 1.5) ? Math.min(text.length, pos + SIZE) : nl; }
+      const part = text.slice(pos, end);
+      if (part.trim()) chapters.push({title: '第 ' + n++ + ' 部分', html: toHtml(part)});
+      pos = end;
+    }
+  }
+  if (!chapters.length) throw new Error('这个文件是空的');
+  return chapters;
+}
+
+/* ---------- import ---------- */
+async function importFile(file, existing){
+  const name = file.name.replace(/\.(txt|epub)$/i, '');
+  const buf = await file.arrayBuffer();
+  let info;
+  if (/\.epub$/i.test(file.name) || file.type === 'application/epub+zip') { info = await parseEpub(buf); info.type = 'epub'; }
+  else { info = {title: name, author: '', chapters: parseTxt(decodeText(buf)), type: 'txt'}; }
+  const book = existing || {id: uid(), title: info.title || name, author: info.author, status: 'want', rating: 0, tags: '', notes: '', start: '', finish: '', created: Date.now()};
+  if (existing && !book.author && info.author) book.author = info.author;
+  book.hasFile = true; book.fileType = info.type; book.chapterCount = info.chapters.length;
+  book.pos = {ch: 0, r: 0}; book.progress = 0; book.updated = Date.now();
+  await dbPut('content', {id: book.id, chapters: info.chapters});
+  await dbPut('books', book);
+  return book;
+}
+
+/* ---------- state & render ---------- */
+let books = [], view = 'shelf', query = '';
+async function load(){ books = (await dbAll('books')).sort((a, b) => (b.updated || b.created) - (a.updated || a.created)); }
+function render(){
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === view));
+  if (view === 'shelf') renderShelf(); else if (view === 'stats') renderStats(); else renderData();
+}
+function renderShelf(){
+  $('#main').innerHTML = `
+    <div class="toolbar">
+      <input class="search" id="q" type="search" placeholder="搜书名、作者、标签、笔记" value="${esc(query)}">
+      <button class="btn" id="addBtn">＋ 记一本书</button>
+      <button class="btn primary" id="impBtn">导入电子书</button>
+    </div>
+    <div class="chips" id="chips"></div>
+    <div id="list"></div>`;
+  $('#q').oninput = e => { query = e.target.value; renderList(); };
+  $('#addBtn').onclick = () => openEdit(null);
+  $('#impBtn').onclick = () => $('#fileIn').click();
+  renderList();
+}
+function renderList(){
+  const f = prefs.filter, q = query.trim().toLowerCase();
+  const match = b => f === 'all' || b.status === f || (f === 'ebook' && b.hasFile);
+  const list = books.filter(b => match(b) && (!q || [b.title, b.author, b.tags, b.notes].join(' ').toLowerCase().includes(q)));
+  const cnt = k => k === 'all' ? books.length : k === 'ebook' ? books.filter(b => b.hasFile).length : books.filter(b => b.status === k).length;
+  $('#chips').innerHTML = [['all','全部'],['reading','在读'],['want','想读'],['done','读过'],['ebook','有电子书']].map(([k, l]) => `<button class="chip ${f === k ? 'on' : ''}" data-f="${k}">${l} ${cnt(k)}</button>`).join('');
+  $('#list').innerHTML = list.length ? `<div class="grid">${list.map(cardHtml).join('')}</div>` :
+    `<div class="empty">${books.length ? '没有符合条件的书' : '书架还是空的<br>点「导入电子书」放进 TXT / EPUB 来读<br>或者点「记一本书」记下读过、想读的书'}</div>`;
+  document.querySelectorAll('.chip').forEach(c => c.onclick = () => { prefs.filter = c.dataset.f; savePrefs(); renderList(); });
+  document.querySelectorAll('.card').forEach(c => c.onclick = () => openEdit(books.find(b => b.id === c.dataset.id)));
+}
+function cardHtml(b){
+  return `<div class="card" data-id="${b.id}">
+    <div class="cover" style="${coverStyle(b)}">${b.hasFile ? `<span class="ebook">${b.fileType === 'epub' ? 'EPUB' : 'TXT'}</span>` : ''}
+      <div class="ct">${esc(b.title)}</div><div class="ca">${esc(b.author)}</div></div>
+    <div class="meta"><div class="t">${esc(b.title)}</div>
+      <div class="row"><span class="badge s-${b.status}">${STATUS[b.status]}</span><span style="color:#e0a43a">${b.rating ? '★'.repeat(b.rating) : ''}</span></div>
+      ${b.hasFile ? `<div class="bar"><i style="width:${Math.round((b.progress||0)*100)}%"></i></div>` : ''}
+    </div></div>`;
+}
+
+let attachTarget = null;
+function openEdit(b){
+  const isNew = !b;
+  const d = b ? {...b} : {id: uid(), title: '', author: '', status: 'want', rating: 0, tags: '', notes: '', start: '', finish: '', created: Date.now()};
+  $('#dlgBody').innerHTML = `
+    <h3>${isNew ? '记一本书' : esc(d.title)}</h3>
+    ${d.hasFile ? `<div class="muted" style="margin-bottom:10px">已导入电子书（${esc(d.fileType.toUpperCase())}，${d.chapterCount} 章），读到 ${Math.round((d.progress||0)*100)}%</div>` : ''}
+    <label class="f">书名<input id="eTitle" value="${esc(d.title)}"></label>
+    <label class="f">作者<input id="eAuthor" value="${esc(d.author)}"></label>
+    <div class="two">
+      <label class="f">状态<select id="eStatus">${Object.entries(STATUS).map(([k, l]) => `<option value="${k}" ${d.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label class="f">标签<input id="eTags" value="${esc(d.tags)}" placeholder="如：小说, AI"></label>
+    </div>
+    <div class="two">
+      <label class="f">开始日期<input type="date" id="eStart" value="${esc(d.start)}"></label>
+      <label class="f">读完日期<input type="date" id="eFinish" value="${esc(d.finish)}"></label>
+    </div>
+    <div class="f">评分<div class="stars" id="eStars">${[1,2,3,4,5].map(i => `<button type="button" data-s="${i}" class="${i <= d.rating ? 'on' : ''}">★</button>`).join('')}</div></div>
+    <label class="f">笔记 / 摘抄<textarea id="eNotes">${esc(d.notes)}</textarea></label>
+    <div class="acts">
+      ${!isNew ? '<button class="btn danger" id="eDel">删除</button>' : ''}
+      ${!isNew ? `<button class="btn" id="eAttach">${d.hasFile ? '换电子书文件' : '关联电子书'}</button>` : ''}
+      <button class="btn" id="eCancel">取消</button>
+      ${d.hasFile ? '<button class="btn" id="eRead">读书</button>' : ''}
+      <button class="btn primary" id="eSave">保存</button>
+    </div>`;
+  let rating = d.rating || 0;
+  document.querySelectorAll('#eStars button').forEach(s => s.onclick = () => { const v = +s.dataset.s; rating = rating === v ? 0 : v; document.querySelectorAll('#eStars button').forEach(x => x.classList.toggle('on', +x.dataset.s <= rating)); });
+  $('#eStatus').onchange = e => { if (e.target.value === 'done' && !$('#eFinish').value) $('#eFinish').value = today(); if (e.target.value === 'reading' && !$('#eStart').value) $('#eStart').value = today(); };
+  const collect = () => Object.assign(d, {title: $('#eTitle').value.trim(), author: $('#eAuthor').value.trim(), status: $('#eStatus').value, tags: $('#eTags').value.trim(), start: $('#eStart').value, finish: $('#eFinish').value, rating, notes: $('#eNotes').value, updated: Date.now()});
+  $('#eSave').onclick = async () => { collect(); if (!d.title) { toast('先写个书名'); return; } await dbPut('books', d); await load(); $('#dlg').close(); render(); toast('已保存'); };
+  $('#eCancel').onclick = () => $('#dlg').close();
+  if ($('#eRead')) $('#eRead').onclick = async () => { collect(); if (d.title) await dbPut('books', d); await load(); $('#dlg').close(); openReader(d.id); };
+  if ($('#eDel')) $('#eDel').onclick = async () => { if (!confirm(`确定删除《${d.title}》吗？电子书文件和笔记都会删掉，不能恢复。`)) return; await dbDel('books', d.id); await dbDel('content', d.id); await load(); $('#dlg').close(); render(); toast('已删除'); };
+  if ($('#eAttach')) $('#eAttach').onclick = () => { collect(); attachTarget = d; $('#attachIn').click(); };
+  $('#dlg').showModal();
+}
+
+function renderStats(){
+  const y = new Date().getFullYear();
+  const done = books.filter(b => b.status === 'done');
+  const thisYear = done.filter(b => (b.finish || '').startsWith(String(y)));
+  const rated = done.filter(b => b.rating);
+  const avg = rated.length ? (rated.reduce((s, b) => s + b.rating, 0) / rated.length).toFixed(1) : '—';
+  const months = Array.from({length: 12}, (_, i) => thisYear.filter(b => +b.finish.slice(5, 7) === i + 1).length);
+  const mx = Math.max(1, ...months);
+  const recent = done.filter(b => b.finish).sort((a, b) => b.finish.localeCompare(a.finish)).slice(0, 8);
+  const reading = books.filter(b => b.status === 'reading');
+  $('#main').innerHTML = `
+    <div class="stats">
+      <div class="stat"><b>${books.length}</b><span>书架上的书</span></div>
+      <div class="stat"><b>${thisYear.length}</b><span>${y} 年读完</span></div>
+      <div class="stat"><b>${reading.length}</b><span>正在读</span></div>
+      <div class="stat"><b>${books.filter(b => b.status === 'want').length}</b><span>想读</span></div>
+      <div class="stat"><b>${done.length}</b><span>累计读完</span></div>
+      <div class="stat"><b>${avg}</b><span>平均评分</span></div>
+    </div>
+    <div class="panel"><h4>${y} 年每月读完</h4>
+      <div class="months">${months.map((c, i) => `<div>${c || ''}<i style="height:${c / mx * 85}%"></i>${i + 1}月</div>`).join('')}</div></div>
+    ${reading.length ? `<div class="panel"><h4>正在读</h4>${reading.map(b => `<div>《${esc(b.title)}》${b.hasFile ? ` <span class="muted">${Math.round((b.progress||0)*100)}%</span>` : ''}</div>`).join('')}</div>` : ''}
+    <div class="panel"><h4>最近读完</h4>${recent.length ? recent.map(b => `<div>《${esc(b.title)}》<span class="muted"> ${esc(b.finish)} ${b.rating ? '★'.repeat(b.rating) : ''}</span></div>`).join('') : '<div class="muted">还没有标记读完的书</div>'}</div>`;
+}
+
+function renderData(){
+  const sw = location.protocol.startsWith('http') && 'serviceWorker' in navigator;
+  $('#main').innerHTML = `
+    <div class="panel"><h4>数据存在哪</h4>
+      所有书、电子书文件、笔记和阅读进度都只存在<b>这台设备的这个浏览器</b>里，不会上传到任何地方。换手机、清浏览器数据之前，记得先导出备份。
+      <div class="muted" id="usage" style="margin-top:6px"></div></div>
+    <div class="panel"><h4>备份</h4>
+      <div class="acts" style="justify-content:flex-start">
+        <button class="btn primary" id="expAll">导出全部（含电子书）</button>
+        <button class="btn" id="expMeta">只导出书单和笔记</button>
+        <button class="btn" id="impB">从备份恢复</button>
+      </div>
+      <div class="muted" style="margin-top:6px">恢复时会合并：同一本书以备份里的为准，书架上其他书不受影响。</div></div>
+    <div class="panel"><h4>离线</h4>${sw ? '已开启离线缓存：打开过一次之后，断网也能用。' : (location.protocol === 'file:' ? '你正在直接打开本地文件，本来就不需要联网。' : '当前环境不支持离线缓存。')}
+      <div class="muted">iPhone 上建议用 Safari「分享 → 添加到主屏幕」，像 App 一样打开，数据也更不容易被系统清理。</div></div>`;
+  if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(e => { $('#usage').textContent = `已用空间约 ${(e.usage / 1048576).toFixed(1)} MB`; }).catch(() => {});
+  $('#expAll').onclick = () => exportData(true);
+  $('#expMeta').onclick = () => exportData(false);
+  $('#impB').onclick = () => $('#backupIn').click();
+}
+async function exportData(withContent){
+  const data = {app: 'shuwu', version: 1, exported: new Date().toISOString(), books: await dbAll('books')};
+  if (withContent) data.content = await dbAll('content');
+  const blob = new Blob([JSON.stringify(data)], {type: 'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = `书屋备份-${today()}${withContent ? '' : '-书单'}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  toast('备份已导出');
+}
+async function importBackup(file){
+  const data = JSON.parse(await file.text());
+  if (data.app !== 'shuwu' || !Array.isArray(data.books)) throw new Error('这不是书屋的备份文件');
+  const ids = new Set((data.content || []).map(c => c.id));
+  for (const c of (data.content || [])) await dbPut('content', c);
+  for (const b of data.books) {
+    if (b.hasFile && !ids.has(b.id) && !(await dbGet('content', b.id))) b.hasFile = false;
+    await dbPut('books', b);
+  }
+  await load(); render();
+  toast(`已恢复 ${data.books.length} 本书`);
+}
+
+/* ---------- reader ---------- */
+let R = null, saveT;
+async function openReader(id){
+  const b = books.find(x => x.id === id); const c = await dbGet('content', id);
+  if (!b || !c) { toast('找不到这本书的电子书文件'); return; }
+  R = {book: b, chapters: c.chapters, ch: 0};
+  if (b.status === 'want') { b.status = 'reading'; if (!b.start) b.start = today(); }
+  applyReaderPrefs();
+  $('#reader').classList.add('open');
+  document.body.style.overflow = 'hidden';
+  history.pushState({reader: 1}, '');
+  showChapter((b.pos && b.pos.ch) || 0, (b.pos && b.pos.r) || 0);
+}
+function applyReaderPrefs(){
+  const r = $('#reader');
+  r.classList.remove('th-light', 'th-sepia', 'th-green', 'th-dark');
+  r.classList.add('th-' + prefs.th);
+  $('#rcontent').style.fontSize = prefs.fs + 'px';
+  $('#rcontent').style.lineHeight = prefs.lh;
+  $('#fsVal').textContent = prefs.fs;
+  $('#lhIn').value = prefs.lh;
+  document.querySelectorAll('.sw').forEach(s => s.classList.toggle('on', s.dataset.th === prefs.th));
+}
+function showChapter(i, ratio){
+  i = Math.max(0, Math.min(R.chapters.length - 1, i));
+  R.ch = i;
+  const ch = R.chapters[i];
+  const last = i === R.chapters.length - 1;
+  $('#rcontent').innerHTML = ch.html + `<div class="rnav"><button id="inPrev" ${i === 0 ? 'disabled' : ''}>上一章</button><button id="inNext">${last ? '读完了' : '下一章'}</button></div>`;
+  $('#inPrev').onclick = () => showChapter(R.ch - 1, 0);
+  $('#inNext').onclick = () => { if (R.ch === R.chapters.length - 1) finishBook(); else showChapter(R.ch + 1, 0); };
+  $('#rTitle').textContent = R.book.title + ' · ' + ch.title;
+  closeSheets();
+  const sc = $('#rscroll');
+  sc.scrollTop = 0;
+  requestAnimationFrame(() => { if (ratio) sc.scrollTop = ratio * (sc.scrollHeight - sc.clientHeight); savePos(); });
+}
+function curRatio(){ const sc = $('#rscroll'); const max = sc.scrollHeight - sc.clientHeight; return max > 0 ? Math.min(1, sc.scrollTop / max) : 1; }
+function updateProg(){ const p = (R.ch + curRatio()) / R.chapters.length; $('#rProg').textContent = `${R.ch + 1}/${R.chapters.length} · ${Math.round(p * 100)}%`; return p; }
+function savePos(){
+  if (!R) return;
+  const p = updateProg();
+  R.book.pos = {ch: R.ch, r: curRatio()}; R.book.progress = p; R.book.updated = Date.now();
+  const bk = R.book;
+  clearTimeout(saveT); saveT = setTimeout(() => dbPut('books', bk), 400);
+}
+async function finishBook(){
+  if (R.book.status === 'done') { toast('这本已经读完啦'); return; }
+  if (confirm('读完啦！要标记为「读过」吗？')) { R.book.status = 'done'; R.book.finish = R.book.finish || today(); R.book.progress = 1; await dbPut('books', R.book); toast('已标记读过，回书架可以写点笔记'); }
+}
+function closeReader(fromPop){
+  if (!R) return;
+  savePos(); clearTimeout(saveT); dbPut('books', R.book);
+  $('#reader').classList.remove('open'); document.body.style.overflow = '';
+  R = null; load().then(render);
+  if (!fromPop && history.state && history.state.reader) history.back();
+}
+function closeSheets(){ $('#rToc').classList.remove('open'); $('#rSet').classList.remove('open'); }
+$('#rscroll').addEventListener('scroll', () => savePos(), {passive: true});
+$('#rBack').onclick = () => closeReader(false);
+window.addEventListener('popstate', () => { if (R) closeReader(true); });
+$('#rPrev').onclick = () => showChapter(R.ch - 1, 0);
+$('#rNext').onclick = () => showChapter(R.ch + 1, 0);
+$('#rTocBtn').onclick = () => {
+  const t = $('#rToc');
+  if (t.classList.contains('open')) { t.classList.remove('open'); return; }
+  closeSheets();
+  t.innerHTML = R.chapters.map((c, i) => `<div class="item ${i === R.ch ? 'cur' : ''}" data-i="${i}">${esc(c.title)}</div>`).join('');
+  t.querySelectorAll('.item').forEach(it => it.onclick = () => showChapter(+it.dataset.i, 0));
+  t.classList.add('open');
+  const cur = t.querySelector('.cur'); if (cur) cur.scrollIntoView({block: 'center'});
+};
+$('#rSetBtn').onclick = () => { const s = $('#rSet'), o = s.classList.contains('open'); closeSheets(); if (!o) s.classList.add('open'); };
+$('#rscroll').addEventListener('click', e => { if (e.target.tagName !== 'BUTTON') closeSheets(); });
+const keepPos = fn => { const r = curRatio(); fn(); savePrefs(); applyReaderPrefs(); const sc = $('#rscroll'); sc.scrollTop = r * (sc.scrollHeight - sc.clientHeight); };
+$('#fsUp').onclick = () => keepPos(() => prefs.fs = Math.min(32, prefs.fs + 1));
+$('#fsDown').onclick = () => keepPos(() => prefs.fs = Math.max(13, prefs.fs - 1));
+$('#lhIn').oninput = e => keepPos(() => prefs.lh = +e.target.value);
+document.querySelectorAll('.sw').forEach(s => s.onclick = () => { prefs.th = s.dataset.th; savePrefs(); applyReaderPrefs(); });
+document.addEventListener('keydown', e => { if (!R) return; if (e.key === 'ArrowRight') showChapter(R.ch + 1, 0); if (e.key === 'ArrowLeft') showChapter(R.ch - 1, 0); if (e.key === 'Escape') closeReader(false); });
+
+/* ---------- file inputs ---------- */
+$('#fileIn').onchange = async e => {
+  const files = Array.from(e.target.files); e.target.value = '';
+  let ok = 0, last;
+  for (const f of files) {
+    try { toast(`正在导入《${f.name}》…`); last = await importFile(f); ok++; }
+    catch(err) { alert(`《${f.name}》导入失败：${err.message || err}`); }
+  }
+  await load(); prefs.filter = 'all'; savePrefs(); view = 'shelf'; render();
+  if (ok) toast(ok === 1 ? `已导入《${last.title}》，${last.chapterCount} 章` : `已导入 ${ok} 本`);
+};
+$('#attachIn').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f || !attachTarget) return;
+  try { const b = await importFile(f, attachTarget); await load(); $('#dlg').close(); render(); toast(`已关联电子书，${b.chapterCount} 章`); }
+  catch(err) { alert('导入失败：' + (err.message || err)); }
+  attachTarget = null;
+};
+$('#backupIn').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  try { await importBackup(f); } catch(err) { alert('恢复失败：' + (err.message || err)); }
+};
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => { view = b.dataset.v; render(); window.scrollTo(0, 0); });
+
+/* ---------- start ---------- */
+(async () => {
+  try {
+    db = await openDB();
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    await load(); render();
+  } catch(err) {
+    $('#main').innerHTML = `<div class="empty">打不开本地存储：${esc(err.message || err)}<br>如果是无痕/隐私模式，请换成普通模式打开。</div>`;
+  }
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+</script>
+</body>
+</html>
