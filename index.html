@@ -90,6 +90,10 @@ background:linear-gradient(var(--wood1),var(--wood2));box-shadow:0 5px 9px rgba(
 .cap .t .dot.done{background:#4E7A5E}
 .cap .bar{height:2px;border-radius:2px;background:var(--line);margin-top:6px;overflow:hidden}
 .cap .bar i{display:block;height:100%;background:var(--accent2)}
+.cap{cursor:pointer}
+.bk:focus-visible,.rowc:focus-visible,.readrow:focus-visible{outline:2px solid var(--accent2);outline-offset:3px}
+.bk:focus{outline:none}
+.bk:focus-visible{outline:2px solid var(--accent2)}
 
 /* ---------- 列表视图 ---------- */
 .rows{display:flex;flex-direction:column;gap:10px}
@@ -287,7 +291,7 @@ background:conic-gradient(var(--accent2) 0 var(--p,0%),rgba(255,255,255,.16) var
 <script>
 "use strict";
 /* ---------- storage (IndexedDB) ---------- */
-const DB_NAME = 'shuwu-db', DB_VER = 2, APP_VER = '1.3';
+const DB_NAME = 'shuwu-db', DB_VER = 2, APP_VER = '1.3.1';
 let db;
 function openDB(){
   return new Promise((res, rej) => {
@@ -761,9 +765,17 @@ function renderList(){
         + [0, 1, 2].map(() => '<div class="bk"><div class="cv slot"><div class="tx"><div class="ct">＋</div></div></div></div>').join('')
         + `</div><div class="plank"></div></div></div>
         <div class="empty" style="padding:30px 10px 0">书架还是空的<br><span style="font-size:12px;color:var(--faint)">点「导入电子书」放进 TXT / EPUB / MD / ZIP，或者「粘贴文本」</span></div>`);
-  document.querySelectorAll('.bk,.rowc').forEach(c => c.onclick = () => {
-    const bk = books.find(b => b.id === c.dataset.id);
+  bindOpen('.bk,.cap,.rowc', el => {
+    const bk = books.find(b => b.id === el.dataset.id);
     if (bk) openEdit(bk);
+  });
+}
+function bindOpen(sel, cb){
+  document.querySelectorAll(sel).forEach(el => {
+    el.onclick = () => cb(el);
+    el.onkeydown = e => {
+      if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') { e.preventDefault(); cb(el); }
+    };
   });
 }
 function sinkOf(id){
@@ -771,13 +783,17 @@ function sinkOf(id){
   for (const ch of String(id || '')) h = (h * 31 + ch.codePointAt(0)) >>> 0;
   return h % 7;
 }
+function bkLabel(b){
+  const pct = Math.round((b.progress || 0) * 100);
+  return `《${b.title || '未命名'}》${b.author ? '，' + b.author : ''}，${STATUS[b.status] || ''}${b.hasFile && pct > 0 ? '，读到 ' + pct + '%' : ''}`;
+}
 function bkHtml(b){
   const st = b.status;
   const pct = Math.round((b.progress || 0) * 100);
   const bar = b.hasFile
     ? `<span class="st${st === 'done' ? ' done' : st === 'want' ? ' want' : ''}"><i style="width:${pct}%"></i></span>`
     : '';
-  return `<div class="bk" data-id="${b.id}" style="--sink:${sinkOf(b.id)}px">
+  return `<div class="bk" data-id="${b.id}" role="button" tabindex="0" aria-label="${esc(bkLabel(b))}" style="--sink:${sinkOf(b.id)}px">
     <div class="cv" style="${coverStyle(b)}">
       ${b.cover
         ? `<img class="cvi" src="${esc(b.cover)}" alt="">`
@@ -792,7 +808,7 @@ function capHtml(b, q){
   const st = b.status;
   const dot = st === 'reading' ? ' reading' : st === 'done' ? ' done' : '';
   const pct = b.hasFile ? Math.round((b.progress || 0) * 100) : 0;
-  return `<div class="cap"><div class="t"><span class="dot${dot}"></span>${hl(b.title, q)}</div>
+  return `<div class="cap" data-id="${b.id}"><div class="t"><span class="dot${dot}"></span>${hl(b.title, q)}</div>
     <div class="bar"><i style="width:${pct}%"></i></div></div>`;
 }
 function shelfHtml(list, q){
@@ -807,7 +823,7 @@ function shelfHtml(list, q){
 }
 function rowHtml(b, q){
   const fmt = (b.fileType || '').toUpperCase();
-  return `<div class="rowc" data-id="${b.id}">
+  return `<div class="rowc" data-id="${b.id}" role="button" tabindex="0" aria-label="${esc(bkLabel(b))}">
     <div class="mc" style="${coverStyle(b)}">${b.cover ? `<img src="${esc(b.cover)}" alt="">` : esc((b.title || '').slice(0, 4))}</div>
     <div class="mi">
       <div class="t">${hl(b.title, q)}</div>
@@ -968,13 +984,13 @@ function renderStats(){
     <div class="panel"><h4>每月读完<span>共 ${thisYear.length} 本</span></h4>
       <div class="months">${months.map((c, i) => `<div class="${c === mx && c > 0 ? 'top' : ''}">${c || ''}<i style="height:${c / mx * 85}%"></i>${i + 1}月</div>`).join('')}</div></div>
     ${reading.length ? `<div class="panel" style="background:none;padding:0 0 4px"><h4>正在读</h4></div>
-      ${reading.map(b => `<div class="readrow" data-id="${b.id}"><div class="mc" style="${coverStyle(b)}">${b.cover ? `<img src="${esc(b.cover)}" alt="">` : ''}</div>
+      ${reading.map(b => `<div class="readrow" data-id="${b.id}" role="button" tabindex="0" aria-label="${esc(bkLabel(b))}"><div class="mc" style="${coverStyle(b)}">${b.cover ? `<img src="${esc(b.cover)}" alt="">` : ''}</div>
         <div class="mi"><div class="t">${esc(b.title)}</div><div class="s">读到 ${Math.round((b.progress || 0) * 100)}%</div></div>
         <div class="bar"><i style="width:${Math.round((b.progress || 0) * 100)}%"></i></div></div>`).join('')}` : ''}
     <div class="panel" style="background:none;padding:8px 0 0"><h4>最近读完</h4></div>
     ${recent.length ? recent.map(b => `<div class="recent">${esc(b.title)}<span>${esc(b.finish)} ${b.rating ? '★'.repeat(b.rating) : ''}</span></div>`).join('') : '<div class="muted">还没有标记读完的书</div>'}`;
   $('#goalBtn').onclick = openGoal;
-  document.querySelectorAll('.readrow').forEach(el => el.onclick = () => {
+  bindOpen('.readrow', el => {
     const bk = books.find(b => b.id === el.dataset.id);
     if (bk) openEdit(bk);
   });
@@ -1042,7 +1058,9 @@ async function importBackup(file){
   }
   for (const m of (data.marks || [])) await dbPut('marks', m);
   for (const kv of (data.meta || [])) if (kv && kv.key && kv.key !== 'prefs') await dbPut('meta', kv);
-  await load(); render();
+  await load();
+  await loadGoal();
+  render();
   toast(`已恢复 ${data.books.length} 本书`);
 }
 
