@@ -1,4 +1,4 @@
-const CACHE = 'shuwu-v5';
+const CACHE = 'shuwu-v6';
 const FILES = [
   './',
   './index.html',
@@ -11,10 +11,17 @@ const FILES = [
   './js/state.js',
   './js/parser.js',
   './js/sample.js',
+  './js/memories.js',
+  './js/search.js',
+  './js/search-worker.js',
+  './js/lists.js',
+  './js/home.js',
   './js/shelf.js',
+  './js/book.js',
+  './js/notes.js',
   './js/reader.js',
   './js/stats.js',
-  './js/backup.js',
+  './js/settings.js',
 ];
 
 self.addEventListener('install', e => {

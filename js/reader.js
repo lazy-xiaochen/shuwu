@@ -1,7 +1,8 @@
 import { dbDel, dbGet, dbMarksByBook, dbPut, dbRecordReading } from './db.js';
 import {
-  $, $$, HL_COLORS, bumpMark, downloadText, esc, loadAll, mdForBook,
-  plainLen, savePrefs, state, today, toast, triggerRender, uiConfirm, uiDialog, uid,
+  $, $$, HL_COLORS, bumpMark, downloadText, esc, formatChars, loadAll,
+  mdForBook, plainLen, savePrefs, state, today, toast, triggerRender,
+  uiConfirm, uiDialog, uid,
 } from './state.js';
 
 const FONTS = {
@@ -11,7 +12,7 @@ const FONTS = {
 };
 
 const SHEETS = ['#rToc', '#rMarks', '#rSearch', '#rNoteSheet', '#rSet'];
-const READING_CPM = 400; // Chinese characters per minute for ETA estimation
+const READING_CPM = 400;
 const IDLE_LIMIT_MS = 90000;
 
 let R = null;
@@ -23,7 +24,7 @@ let G = null;
 let rzT = 0;
 let seekRaf = 0;
 let seekX = 0;
-let pendingSel = null; // { text, offset, length }
+let pendingSel = null;
 
 /* Reading timer state */
 let timerInterval = 0;
@@ -34,6 +35,10 @@ let flushCounter = 0;
 
 export function isReaderOpen() {
   return !!R;
+}
+
+function isWideDesktop() {
+  return window.innerWidth >= 1024;
 }
 
 /* ---------- Theme & Prefs ---------- */
@@ -73,6 +78,20 @@ export function applyReaderPrefs() {
   $$('#rSet [data-spread]').forEach(b => b.classList.toggle('on', b.dataset.spread === (p.spread || 'auto')));
   const sr = $('#spreadRow');
   if (sr) sr.style.display = p.mode === 'paged' ? '' : 'none';
+  const spBtn = $('#rSpreadBtn');
+  if (spBtn) spBtn.classList.toggle('on', p.mode === 'paged' && (p.spread || 'auto') === 'auto');
+}
+
+function syncSidebarsClass() {
+  const rd = $('#reader');
+  if (!rd) return;
+  const wide = isWideDesktop();
+  const showL = wide && !!state.prefs.sideToc;
+  const showR = wide && !!state.prefs.sideNotes;
+  rd.classList.toggle('side-l', showL);
+  rd.classList.toggle('side-r', showR);
+  if ($('#rTocBtn')) $('#rTocBtn').classList.toggle('on', showL);
+  if ($('#rMarkBtn')) $('#rMarkBtn').classList.toggle('on', showR);
 }
 
 function measureBars() {
@@ -144,7 +163,7 @@ function stopTimer() {
   }
 }
 
-/* ---------- Persistent Highlight Engine (DOM Text-Offset Anchoring) ---------- */
+/* ---------- Persistent Highlight Engine ---------- */
 
 function getTextNodes(root) {
   const nodes = [];
@@ -169,7 +188,6 @@ function computeSelectionOffset(range, root) {
     if (node === range.endContainer) endOff = acc + range.endOffset;
     acc += node.nodeValue.length;
   }
-  // Handle element-boundary start/end containers via pre-range text length fallback
   if (startOff < 0 || endOff < 0) {
     try {
       const pre = document.createRange();
@@ -205,7 +223,6 @@ function wrapRangeByOffset(root, start, length, className, attrs = {}) {
     if (pos >= end) break;
   }
   let firstEl = null;
-  // Apply from back to front so splitting text nodes doesn't invalidate earlier positions
   for (let i = targets.length - 1; i >= 0; i--) {
     const { node, s, e } = targets[i];
     if (s >= e) continue;
@@ -235,8 +252,6 @@ function applyChapterHighlights() {
 
   if (!chMarks.length) return;
   const fullText = body.textContent || '';
-
-  // Avoid overlapping mark breakage by tracking occupied intervals
   const used = [];
   const overlaps = (s, e) => used.some(([us, ue]) => s < ue && e > us);
 
@@ -269,7 +284,6 @@ function scrollOrFlipToElement(el, pulse = true) {
     const c = $('#rcontent');
     const cRect = c.getBoundingClientRect();
     const eRect = el.getBoundingClientRect();
-    // Distance from start of #rcontent (independent of current translateX)
     const relX = eRect.left - cRect.left;
     const targetPage = Math.max(0, Math.min(R.pageCount - 1, Math.floor(relX / Math.max(1, R.pitch))));
     R.page = targetPage;
@@ -316,25 +330,23 @@ function layoutPaged() {
     return;
   }
 
-  const useSpread = (state.prefs.spread || 'auto') === 'auto' && VW >= 860;
+  const useSpread = (state.prefs.spread || 'auto') === 'auto' && VW >= 760;
   rd.classList.toggle('spread', useSpread);
 
-  const PADX = Math.round(Math.max(14, Math.min(54, VW * (+state.prefs.pad || 0.065))));
+  const PADX = Math.round(Math.max(16, Math.min(54, VW * (+state.prefs.pad || 0.065))));
   sc.style.paddingLeft = PADX + 'px';
   sc.style.paddingRight = PADX + 'px';
 
   const innerVW = Math.max(120, VW - PADX * 2);
-  const padT = 12;
+  const padT = 14;
   const padB = 18;
 
   let colW;
   let gap;
   let pitch;
   if (useSpread) {
-    // Two columns per viewport spread with balanced center book-spine gutter
     gap = Math.max(44, Math.min(72, Math.round(PADX * 1.4)));
     colW = Math.max(160, Math.floor((innerVW - gap) / 2));
-    // One full turn advances 2 columns + 2 gaps
     pitch = (colW + gap) * 2;
     R.colsPerPage = 2;
   } else {
@@ -351,25 +363,21 @@ function layoutPaged() {
   c.style.columnGap = gap + 'px';
   c.style.columnFill = 'auto';
 
-  /* 1) Measure single-column natural height as fallback */
   c.style.width = colW + 'px';
   c.style.height = 'auto';
   const naturalH = Math.max(0, c.scrollHeight - padT - padB);
   const pageInner = Math.max(60, VH - padT - padB);
 
-  /* 2) Fix height to trigger CSS multi-column horizontal flow */
   c.style.height = VH + 'px';
   const sw = Number(c.scrollWidth) || 0;
   let totalCols = Math.round((sw + gap) / colStep);
   if (!isFinite(totalCols) || totalCols < 1) totalCols = 1;
 
-  // Only estimate from naturalH when content genuinely exceeds one column height
   if (totalCols <= 1 && naturalH > pageInner + 4) {
     totalCols = Math.max(1, Math.ceil(naturalH / (pageInner * 0.94)));
   }
   totalCols = Math.min(totalCols, 4000);
 
-  /* 3) Expand explicit width to prevent clipping trailing lines */
   for (let i = 0; i < 4; i++) {
     const w = totalCols * colStep - gap;
     c.style.width = w + 'px';
@@ -394,6 +402,102 @@ function applyPage(anim) {
   }
   updateProg();
   savePos();
+}
+
+/* ---------- Docked Sidebars (Desktop 3-Pane Mode) ---------- */
+
+function renderSideToc() {
+  if (!R) return;
+  const host = $('#rSideLeftBody');
+  if (!host) return;
+  const hasVol = (R.vols || []).length > 0;
+  let html = '';
+  let lastVol = null;
+  R.chapters.forEach((c, i) => {
+    const v = typeof c.vol === 'number' ? c.vol : -1;
+    if (hasVol && v !== lastVol) {
+      html += `<div class="volhead">${esc(v >= 0 ? R.vols[v] || '未命名卷' : '卷外')}</div>`;
+      lastVol = v;
+    }
+    html += `<div class="rs-item ${i === R.ch ? 'cur' : ''}" data-sich="${i}" role="button" tabindex="0">${esc(
+      c.title || '第 ' + (i + 1) + ' 节'
+    )}</div>`;
+  });
+  host.innerHTML = html;
+  host.querySelectorAll('[data-sich]').forEach(el => {
+    const go = () => showChapter(+el.dataset.sich, 0);
+    el.onclick = go;
+    el.onkeydown = e => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        go();
+      }
+    };
+  });
+  const cur = host.querySelector('.cur');
+  if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest' });
+}
+
+function renderSideNotes() {
+  if (!R) return;
+  const host = $('#rSideRightBody');
+  const cntEl = $('#rSideRightCnt');
+  if (cntEl) cntEl.textContent = String(R.marks.length);
+  if (!host) return;
+  if (!R.marks.length) {
+    host.innerHTML = `<div class="muted" style="text-align:center;padding:24px 8px;line-height:1.8">选中正文即可高亮写想法，或点上方「＋ 书签」。</div>`;
+    return;
+  }
+  host.innerHTML = R.marks
+    .map(m => {
+      const color = m.color || 'amber';
+      if (m.type === 'bm') {
+        return `<div class="rs-note" data-rsgo="${esc(m.id)}" role="button" tabindex="0">
+          <div class="rs-note-t">🔖 书签</div>
+          <div class="rs-note-meta">${esc(m.chTitle || '')} · ${new Date(m.created).toLocaleDateString('zh-CN')}</div>
+        </div>`;
+      }
+      return `<div class="rs-note" data-rsgo="${esc(m.id)}" role="button" tabindex="0">
+        <div class="rs-note-q c-${esc(color)}">${esc((m.text || '').slice(0, 120))}${(m.text || '').length > 120 ? '…' : ''}</div>
+        ${m.note ? `<div class="rs-note-b">${esc(m.note)}</div>` : ''}
+        <div class="rs-note-meta">
+          <span>${m.note ? '想法' : '高亮'} · ${esc(m.chTitle || '')}</span>
+          <button class="link-btn" data-rsedit="${esc(m.id)}">编辑</button>
+        </div>
+      </div>`;
+    })
+    .join('');
+
+  host.querySelectorAll('[data-rsgo]').forEach(el => {
+    const go = () => {
+      const m = R.marks.find(x => x.id === el.dataset.rsgo);
+      if (!m) return;
+      if (m.type === 'bm') showChapter(m.ch || 0, m.r || 0);
+      else showChapter(m.ch || 0, m.r || 0, { markId: m.id });
+    };
+    el.onclick = go;
+    el.onkeydown = e => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        go();
+      }
+    };
+  });
+  host.querySelectorAll('[data-rsedit]').forEach(btn => {
+    btn.onclick = e => {
+      e.stopPropagation();
+      const m = R.marks.find(x => x.id === btn.dataset.rsedit);
+      if (m) openNoteSheet(m);
+    };
+  });
+}
+
+function refreshDockPanels() {
+  if (!R) return;
+  if (isWideDesktop()) {
+    if (state.prefs.sideToc) renderSideToc();
+    if (state.prefs.sideNotes) renderSideNotes();
+  }
 }
 
 /* ---------- Chapter Rendering ---------- */
@@ -453,15 +557,31 @@ function showChapter(i, ratio, opts = {}) {
 
   applyChapterHighlights();
 
-  // Optional temporary search-hit marker
   let focusEl = null;
   if (opts.markId) {
     focusEl = box.querySelector(`mark[data-mid="${CSS.escape(opts.markId)}"]`);
-  } else if (opts.search && typeof opts.search.offset === 'number') {
-    focusEl = wrapRangeByOffset($('#rbody'), opts.search.offset, opts.search.length, 'search-hit');
+  } else if (opts.search) {
+    const body = $('#rbody');
+    const full = body ? body.textContent || '' : '';
+    let off = typeof opts.search.offset === 'number' ? opts.search.offset : -1;
+    let len = opts.search.length || (opts.search.query ? opts.search.query.length : 0);
+    if (opts.search.query) {
+      const q = opts.search.query.toLowerCase();
+      if (off < 0 || full.slice(off, off + len).toLowerCase() !== q) {
+        const found = full.toLowerCase().indexOf(q);
+        if (found >= 0) {
+          off = found;
+          len = q.length;
+        }
+      }
+    }
+    if (body && off >= 0 && len > 0) {
+      focusEl = wrapRangeByOffset(body, off, len, 'search-hit');
+    }
   }
 
-  $('#rTitle').textContent = ch.title || '第 ' + (i + 1) + ' 节';
+  $('#rTitle').textContent = R.book.title || '';
+  $('#rBotCh').textContent = ch.title || '第 ' + (i + 1) + ' 节';
   closeSheets();
   hideSelBar();
   R.anchor = ratio;
@@ -495,6 +615,7 @@ function showChapter(i, ratio, opts = {}) {
     });
   }
   updateProg();
+  refreshDockPanels();
   hookImgs();
   savePos();
 }
@@ -538,6 +659,10 @@ function updateProg() {
     (state.prefs.mode === 'paged' ? ` · ${R.page + 1}/${R.pageCount}页` : '') +
     ` · ${eta}`;
   $('#rFill').style.width = (p * 100).toFixed(2) + '%';
+  const trackEl = $('#rTrack');
+  if (trackEl) trackEl.setAttribute('aria-valuenow', String(Math.round(p * 100)));
+  const botMeta = $('#rBotMeta');
+  if (botMeta) botMeta.textContent = `${Math.round(p * 100)}% (${formatChars(Math.round(readChars))} / ${formatChars(total)})`;
   $('#rPrev').disabled = R.ch === 0;
   $('#rNext').textContent = R.ch === n - 1 ? '读完' : '下一章';
   R.prog = p;
@@ -550,6 +675,7 @@ function savePos() {
   R.book.pos = { ch: R.ch, r: inChapterRatio() };
   R.book.progress = R.finished ? 1 : p;
   R.book.updated = Date.now();
+  R.book.lastReadAt = Date.now();
   const bk = R.book;
   clearTimeout(saveT);
   saveT = setTimeout(() => {
@@ -578,7 +704,7 @@ async function finishBook() {
     await dbPut('books', R.book);
   } catch (e) {}
   updateProg();
-  toast('已标记为读过，回书架可以打分写书评');
+  toast('已标记为读过，去书籍详情页写段读后感吧');
 }
 
 /* ---------- Turning & Mode Switching ---------- */
@@ -663,16 +789,38 @@ function keepPos(fn) {
   fn();
   savePrefs();
   applyReaderPrefs();
+  syncSidebarsClass();
   if (R) applyModeAt(ratio);
 }
 
 /* ---------- Open / Close Reader ---------- */
 
-export async function openReader(id) {
+export async function openReader(id, jumpOpts = null) {
+  // If jumping within the currently open book, avoid reloading or double-counting readCount
+  if (R && R.book && R.book.id === id && jumpOpts && typeof jumpOpts.ch === 'number') {
+    showChapter(jumpOpts.ch, jumpOpts.r || 0, {
+      markId: jumpOpts.markId,
+      search: jumpOpts.search,
+    });
+    return;
+  }
+
+  // If switching directly from another open book, flush its reading time & position first
+  if (R) {
+    stopTimer();
+    await flushReadingTime();
+    savePos();
+    clearTimeout(saveT);
+    try {
+      await dbPut('books', R.book);
+    } catch (e) {}
+  }
+
   const b = state.books.find(x => x.id === id);
   const c = await dbGet('content', id);
   if (!b || !c || !c.chapters || !c.chapters.length) {
     toast('找不到这本书的电子书正文');
+    if (R) startTimer();
     return;
   }
   let marks = [];
@@ -680,6 +828,16 @@ export async function openReader(id) {
     marks = await dbMarksByBook(id);
   } catch (e) {}
   marks.sort((x, y) => y.created - x.created);
+
+  const lens = c.chapters.map(x => plainLen(x.html));
+  const totalWords = lens.reduce((a, x) => a + x, 0);
+  if (!b.wordCount && totalWords) b.wordCount = totalWords;
+  b.readCount = (b.readCount || 0) + 1;
+  b.lastReadAt = Date.now();
+  if (b.status === 'want') {
+    b.status = 'reading';
+    if (!b.start) b.start = today();
+  }
 
   R = {
     book: b,
@@ -695,24 +853,28 @@ export async function openReader(id) {
     prog: 0,
     finished: b.status === 'done',
     vols: c.vols || [],
-    lens: c.chapters.map(x => plainLen(x.html)),
+    lens,
     searchQuery: '',
   };
-
-  if (b.status === 'want') {
-    b.status = 'reading';
-    if (!b.start) b.start = today();
-  }
 
   $('#reader').classList.add('open');
   hideSelBar();
   setBars(true);
   document.body.style.overflow = 'hidden';
+  syncSidebarsClass();
   measureBars();
   applyReaderPrefs();
   if (!history.state || !history.state.reader) history.pushState({ reader: 1 }, '');
+
   const pos = b.pos || { ch: 0, r: 0 };
-  showChapter(pos.ch || 0, pos.r || 0);
+  if (jumpOpts && typeof jumpOpts.ch === 'number') {
+    showChapter(jumpOpts.ch, jumpOpts.r || 0, {
+      markId: jumpOpts.markId,
+      search: jumpOpts.search,
+    });
+  } else {
+    showChapter(pos.ch || 0, pos.r || 0);
+  }
   startTimer();
 }
 
@@ -726,7 +888,7 @@ export async function closeReader(fromPop) {
     await dbPut('books', R.book);
   } catch (e) {}
   const rd = $('#reader');
-  rd.classList.remove('open', 'bars-hide', 'paged', 'spread');
+  rd.classList.remove('open', 'bars-hide', 'paged', 'spread', 'side-l', 'side-r');
   hideSelBar();
   closeSheets();
   document.body.style.overflow = '';
@@ -824,7 +986,6 @@ async function createHighlight(color = 'amber', openNoteAfter = false) {
   } catch (e) {}
   hideSelBar();
 
-  // Immediately render highlight in current DOM without losing reading position
   const ratio = inChapterRatio();
   const body = $('#rbody');
   if (body) {
@@ -840,12 +1001,10 @@ async function createHighlight(color = 'amber', openNoteAfter = false) {
     }
   }
 
-  if (openNoteAfter) {
-    openNoteSheet(m);
-  } else {
-    toast('已高亮摘录，点击高亮可添加想法');
-  }
+  refreshDockPanels();
   if ($('#rMarks').classList.contains('open')) renderMarksSheet();
+  if (openNoteAfter) openNoteSheet(m);
+  else toast('已高亮摘录，点击高亮可添加想法');
 }
 
 function openNoteSheet(mark) {
@@ -901,12 +1060,12 @@ function openNoteSheet(mark) {
       return;
     }
     sheet.classList.remove('open');
-    // Refresh chapter highlights visual
     const body = $('#rbody');
     if (body && mark.ch === R.ch) {
       body.innerHTML = R.chapters[R.ch].html;
       applyChapterHighlights();
     }
+    refreshDockPanels();
     toast('想法已保存');
   };
   $('#noteDel').onclick = async () => {
@@ -924,6 +1083,7 @@ function openNoteSheet(mark) {
       body.innerHTML = R.chapters[R.ch].html;
       applyChapterHighlights();
     }
+    refreshDockPanels();
     toast('已删除高亮');
   };
   sheet.classList.add('open');
@@ -939,9 +1099,7 @@ function mkItemHtml(m) {
       <button data-del="${m.id}">删除</button>
     </span>
   </div>`;
-  if (m.type === 'bm') {
-    return `<div class="mk"><b>🔖 书签</b>${q}</div>`;
-  }
+  if (m.type === 'bm') return `<div class="mk"><b>🔖 书签</b>${q}</div>`;
   const color = m.color || 'amber';
   return `<div class="mk">
     <div class="mk-quote c-${esc(color)}">${esc((m.text || '').slice(0, 220))}${
@@ -962,7 +1120,7 @@ function renderMarksSheet() {
     <div class="mkl">${
       R.marks.length
         ? R.marks.map(mkItemHtml).join('')
-        : '<div class="muted" style="text-align:center;padding:22px 0;line-height:1.9">还没有书签或摘录。<br>选中正文文字即可彩色高亮与写想法，或点上方「＋ 此处书签」。</div>'
+        : '<div class="muted" style="text-align:center;padding:22px 0;line-height:1.9">还没有书签或摘录。<br>选中正文文字即可高亮写想法，或点上方「＋ 此处书签」。</div>'
     }</div>`;
 
   $('#mkAdd').onclick = addBookmark;
@@ -978,11 +1136,8 @@ function renderMarksSheet() {
       const m = R.marks.find(x => x.id === b.dataset.go);
       if (!m) return;
       t.classList.remove('open');
-      if (m.type === 'bm') {
-        showChapter(m.ch || 0, m.r || 0);
-      } else {
-        showChapter(m.ch || 0, m.r || 0, { markId: m.id });
-      }
+      if (m.type === 'bm') showChapter(m.ch || 0, m.r || 0);
+      else showChapter(m.ch || 0, m.r || 0, { markId: m.id });
     };
   });
   t.querySelectorAll('[data-del]').forEach(b => {
@@ -1005,6 +1160,7 @@ function renderMarksSheet() {
         }
       }
       renderMarksSheet();
+      refreshDockPanels();
       toast('已删除');
     };
   });
@@ -1032,6 +1188,7 @@ async function addBookmark() {
   R.marks.unshift(m);
   bumpMark(R.book.id, 1);
   if ($('#rMarks').classList.contains('open')) renderMarksSheet();
+  refreshDockPanels();
   toast('已添加书签');
 }
 
@@ -1100,10 +1257,10 @@ function openSearchSheet() {
   closeSheets();
   s.innerHTML = `
     <div class="srow" style="justify-content:space-between;margin-top:0">
-      <b style="width:auto">书内全文搜索</b>
+      <b style="width:auto">本书全文搜索</b>
       <span id="srCount" style="font-size:11.5px;opacity:.65"></span>
     </div>
-    <input class="sheet-input" id="srInput" type="search" placeholder="输入关键词搜索全书正文…" value="${esc(
+    <input class="sheet-input" id="srInput" type="search" placeholder="输入关键词搜索本书正文…" value="${esc(
       R.searchQuery || ''
     )}">
     <div class="mkl" id="srList"></div>`;
@@ -1115,13 +1272,13 @@ function openSearchSheet() {
     const cnt = $('#srCount');
     if (!q.trim()) {
       cnt.textContent = '';
-      list.innerHTML = '<div class="muted" style="text-align:center;padding:20px 0">输入人名、意象或片段，支持跨章节精准定位。</div>';
+      list.innerHTML = '<div class="muted" style="text-align:center;padding:20px 0">输入人名、意象或片段，跨章节精准定位。</div>';
       return;
     }
     const hits = runBookSearch(q);
     cnt.textContent = hits.length >= 120 ? '找到 120+ 处' : `找到 ${hits.length} 处`;
     if (!hits.length) {
-      list.innerHTML = '<div class="muted" style="text-align:center;padding:20px 0">全书未找到匹配内容</div>';
+      list.innerHTML = '<div class="muted" style="text-align:center;padding:20px 0">本书未找到匹配内容</div>';
       return;
     }
     list.innerHTML = hits
@@ -1137,7 +1294,7 @@ function openSearchSheet() {
         const h = hits[+el.dataset.idx];
         if (!h) return;
         s.classList.remove('open');
-        showChapter(h.ch, 0, { search: { offset: h.offset, length: h.length } });
+        showChapter(h.ch, 0, { search: { offset: h.offset, length: h.length, query: h.match } });
       };
     });
   };
@@ -1190,9 +1347,9 @@ function seekTo(ch, ratio) {
   }
 }
 
-/* ---------- TOC Sheet (with Chapter Filter) ---------- */
+/* ---------- TOC Sheet ---------- */
 
-function openToc() {
+function openTocSheet() {
   if (!R) return;
   const t = $('#rToc');
   if (t.classList.contains('open')) {
@@ -1230,12 +1387,41 @@ function openToc() {
   };
 
   renderTocItems('');
-  if ($('#tocFilter')) {
-    $('#tocFilter').oninput = e => renderTocItems(e.target.value);
-  }
+  if ($('#tocFilter')) $('#tocFilter').oninput = e => renderTocItems(e.target.value);
   t.classList.add('open');
   const cur = t.querySelector('.cur');
   if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'center' });
+}
+
+function toggleToc() {
+  if (!R) return;
+  if (isWideDesktop()) {
+    keepPos(() => {
+      state.prefs.sideToc = !state.prefs.sideToc;
+    });
+    if (state.prefs.sideToc) renderSideToc();
+  } else {
+    openTocSheet();
+  }
+}
+
+function toggleMarks() {
+  if (!R) return;
+  if (isWideDesktop()) {
+    keepPos(() => {
+      state.prefs.sideNotes = !state.prefs.sideNotes;
+    });
+    if (state.prefs.sideNotes) renderSideNotes();
+  } else {
+    const t = $('#rMarks');
+    if (t.classList.contains('open')) {
+      t.classList.remove('open');
+      return;
+    }
+    closeSheets();
+    renderMarksSheet();
+    t.classList.add('open');
+  }
 }
 
 function showShortcutHelp() {
@@ -1244,9 +1430,9 @@ function showShortcutHelp() {
     html: `<div class="kbd-grid">
       <kbd>←</kbd> / <kbd>PageUp</kbd><span>上一页 / 向上翻屏</span>
       <kbd>→</kbd> / <kbd>PageDown</kbd> / <kbd>Space</kbd><span>下一页 / 向下翻屏</span>
-      <kbd>/</kbd> 或 <kbd>F</kbd><span>打开书内全文搜索</span>
-      <kbd>T</kbd><span>打开 / 关闭目录</span>
-      <kbd>M</kbd><span>打开 / 关闭书签与摘录</span>
+      <kbd>/</kbd> 或 <kbd>F</kbd><span>打开本书全文搜索</span>
+      <kbd>T</kbd><span>展开 / 收起目录</span>
+      <kbd>M</kbd><span>展开 / 收起笔记批注栏</span>
       <kbd>B</kbd><span>快速添加当前位置书签</span>
       <kbd>A</kbd><span>打开 / 关闭排版设置</span>
       <kbd>?</kbd><span>显示此快捷键面板</span>
@@ -1270,17 +1456,30 @@ export function initReaderEvents() {
     else showChapter(R.ch + 1, 0);
   };
   $('#rSearchBtn').onclick = openSearchSheet;
-  $('#rTocBtn').onclick = openToc;
-  $('#rMarkBtn').onclick = () => {
-    const t = $('#rMarks');
-    if (t.classList.contains('open')) {
-      t.classList.remove('open');
-      return;
-    }
-    closeSheets();
-    renderMarksSheet();
-    t.classList.add('open');
-  };
+  $('#rTocBtn').onclick = toggleToc;
+  $('#rMarkBtn').onclick = toggleMarks;
+  if ($('#rBmBtn')) $('#rBmBtn').onclick = addBookmark;
+  if ($('#rSpreadBtn')) {
+    $('#rSpreadBtn').onclick = () => {
+      if (state.prefs.mode !== 'paged') {
+        state.prefs.spread = 'auto';
+        setMode('paged');
+      } else {
+        keepPos(() => {
+          state.prefs.spread = (state.prefs.spread || 'auto') === 'auto' ? 'single' : 'auto';
+        });
+      }
+    };
+  }
+  if ($('#rSideAddBm')) $('#rSideAddBm').onclick = addBookmark;
+  if ($('#rSideExp')) $('#rSideExp').onclick = exportMarksOfBook;
+  if ($('#rSideCloseL')) {
+    $('#rSideCloseL').onclick = () => keepPos(() => { state.prefs.sideToc = false; });
+  }
+  if ($('#rSideCloseR')) {
+    $('#rSideCloseR').onclick = () => keepPos(() => { state.prefs.sideNotes = false; });
+  }
+
   $('#rSetBtn').onclick = () => {
     const s = $('#rSet');
     const o = s.classList.contains('open');
@@ -1301,7 +1500,6 @@ export function initReaderEvents() {
     b => (b.onclick = () => keepPos(() => { state.prefs.spread = b.dataset.spread; }))
   );
 
-  // Selection toolbar actions
   $$('#selBar [data-hl]').forEach(btn => {
     btn.onclick = () => createHighlight(btn.dataset.hl, false);
   });
@@ -1334,7 +1532,6 @@ export function initReaderEvents() {
     { passive: true }
   );
 
-  // Clicking an existing highlight in text opens its note editor
   $('#rcontent').addEventListener('click', e => {
     const hl = e.target.closest('mark.hl[data-mid]');
     if (!hl || !R) return;
@@ -1351,7 +1548,7 @@ export function initReaderEvents() {
       if (!R) return;
       markActive();
       const y = $('#rscroll').scrollTop;
-      if (state.prefs.mode === 'scroll') {
+      if (state.prefs.mode === 'scroll' && !isWideDesktop()) {
         if (y > lastTop + 10 && y > 120) setBars(false);
         else if (y < lastTop - 10) setBars(true);
       }
@@ -1407,13 +1604,13 @@ export function initReaderEvents() {
       return;
     }
     if (Math.abs(dx) > 14 || Math.abs(dy) > 14 || dt > 800) return;
-    const w = $('#rscroll').clientWidth;
-    if (e.clientX < w * 0.3) turn(-1);
-    else if (e.clientX > w * 0.7) turn(1);
+    const rc = $('#rscroll').getBoundingClientRect();
+    const relX = e.clientX - rc.left;
+    if (relX < rc.width * 0.28) turn(-1);
+    else if (relX > rc.width * 0.72) turn(1);
     else setBars($('#reader').classList.contains('bars-hide'));
   });
 
-  // Progress bar seeking
   const track = $('#rTrack');
   const trackSeek = clientX => {
     if (!R) return;
@@ -1445,8 +1642,25 @@ export function initReaderEvents() {
   track.addEventListener('pointercancel', () => {
     delete track.dataset.drag;
   });
+  track.addEventListener('keydown', e => {
+    if (!R) return;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      e.stopPropagation();
+      seekToRatio((R.prog || 0) + 0.02);
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      e.stopPropagation();
+      seekToRatio((R.prog || 0) - 0.02);
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      seekToRatio(0);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      seekToRatio(1);
+    }
+  });
 
-  // Keyboard shortcuts
   document.addEventListener('keydown', e => {
     if (!R) return;
     markActive();
@@ -1458,7 +1672,7 @@ export function initReaderEvents() {
       }
       return;
     }
-    if ($('#confirmDlg')?.open) return;
+    if ($('#confirmDlg')?.open || $('#searchDlg')?.open) return;
     if (e.key === 'Escape') {
       if (anySheet()) closeSheets();
       else closeReader(false);
@@ -1475,10 +1689,10 @@ export function initReaderEvents() {
       openSearchSheet();
     } else if (e.key.toLowerCase() === 't' && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
-      openToc();
+      toggleToc();
     } else if (e.key.toLowerCase() === 'm' && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
-      $('#rMarkBtn').click();
+      toggleMarks();
     } else if (e.key.toLowerCase() === 'a' && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
       $('#rSetBtn').click();
@@ -1497,9 +1711,11 @@ export function initReaderEvents() {
     rzT = setTimeout(() => {
       if (!R) return;
       const ratio = inChapterRatio();
+      syncSidebarsClass();
       measureBars();
       applyModeAt(ratio);
-    }, 180);
+      refreshDockPanels();
+    }, 160);
   });
 
   window.addEventListener('pagehide', () => {

@@ -1,15 +1,17 @@
 /**
- * IndexedDB storage layer (shuwu-db v3)
+ * IndexedDB storage layer (shuwu-db v4)
  * Stores:
- *  - books:    book metadata, progress, cover thumbnail, reading seconds
+ *  - books:    book metadata, progress, cover thumbnail, reading seconds, readCount, intro
  *  - content:  chapter HTML list & volume headers
  *  - marks:    highlights & bookmarks (indexed by bookId)
  *  - sessions: daily reading duration logs (keyPath: 'date', YYYY-MM-DD)
- *  - meta:     app-level key-value settings (goal, prefs)
+ *  - lists:    custom booklists (many-to-many via bookIds[])
+ *  - notes:    standalone literary notes & writing inspirations
+ *  - meta:     app-level key-value settings (goal, dailyGoalMin, prefs)
  */
 
 export const DB_NAME = 'shuwu-db';
-export const DB_VER = 3;
+export const DB_VER = 4;
 
 let db = null;
 
@@ -41,6 +43,14 @@ export function openDB() {
       if (old < 3) {
         if (!d.objectStoreNames.contains('sessions')) {
           d.createObjectStore('sessions', { keyPath: 'date' });
+        }
+      }
+      if (old < 4) {
+        if (!d.objectStoreNames.contains('lists')) {
+          d.createObjectStore('lists', { keyPath: 'id' });
+        }
+        if (!d.objectStoreNames.contains('notes')) {
+          d.createObjectStore('notes', { keyPath: 'id' });
         }
       }
     };
@@ -97,11 +107,19 @@ export function dbMarksByBook(bookId) {
 
 export async function dbDeleteBookAtomic(bookId) {
   const marks = await dbMarksByBook(bookId);
-  await tx(['books', 'content', 'marks'], 'readwrite', ([booksSt, contentSt, marksSt]) => {
+  const lists = await dbAll('lists');
+  await tx(['books', 'content', 'marks', 'lists'], 'readwrite', ([booksSt, contentSt, marksSt, listsSt]) => {
     booksSt.delete(bookId);
     contentSt.delete(bookId);
     for (const m of marks) {
       marksSt.delete(m.id);
+    }
+    for (const list of lists) {
+      if (Array.isArray(list.bookIds) && list.bookIds.includes(bookId)) {
+        list.bookIds = list.bookIds.filter(id => id !== bookId);
+        list.updated = Date.now();
+        listsSt.put(list);
+      }
     }
   });
   return marks.length;

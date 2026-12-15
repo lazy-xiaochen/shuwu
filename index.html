@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="forest" data-density="normal">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>书屋 — 本地离线电子书阅读与读书记录</title>
-<meta name="description" content="零依赖、纯本地离线运行的电子书阅读器与私人书架：支持 TXT/MD/EPUB/ZIP 导入、正文高亮批注、书内全文搜索、双栏翻页与阅读热力图。">
-<meta name="theme-color" content="#2B3846">
+<title>书屋 — 私人离线电子书房与阅读笔记空间</title>
+<meta name="description" content="零依赖、纯本地离线运行的私人数字书房：阅读首页、深木书柜、自定义书单、独立书籍档案、桌面三栏双栏阅读器、正文高亮批注、跨书笔记中心、Web Worker 全局搜索与阅读回忆。">
+<meta name="theme-color" content="#24382C">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="书屋">
@@ -16,36 +16,125 @@
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-<header>
-  <div class="top">
-    <div class="brand">书屋<small>v2.0</small></div>
-    <nav aria-label="主导航">
-      <button data-v="shelf" class="on">书架</button>
-      <button data-v="stats">统计</button>
-      <button data-v="data">备份</button>
+
+<div class="app-shell">
+  <!-- Desktop Left Sidebar (Deep Pine Sanctuary) -->
+  <aside class="sidebar" aria-label="主导航">
+    <div class="sb-brand">
+      <div class="sb-logo">书屋</div>
+      <div class="sb-sub">Shuwu</div>
+    </div>
+
+    <button class="sb-search" data-open-search title="全局搜索整座书屋 (Ctrl+K)">
+      <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="9" cy="9" r="5.5"/><path d="M13.5 13.5L17 17" stroke-linecap="round"/></svg>
+      <span>全局搜索</span>
+      <kbd>⌘K</kbd>
+    </button>
+
+    <nav class="sb-nav">
+      <button data-nav="home" class="on">
+        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 9.5L10 3.5L17 9.5"/><path d="M5 8.5V16.5H15V8.5"/></svg>
+        <span>首页</span>
+      </button>
+      <button data-nav="shelf">
+        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3.5" y="3.5" width="4" height="13" rx="1"/><rect x="8.5" y="3.5" width="4" height="13" rx="1"/><path d="M13.8 4.2L16.8 16.2" stroke-linecap="round"/></svg>
+        <span>书架</span>
+      </button>
+      <button data-nav="notes">
+        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4.5 3.5H13.5L16.5 6.5V16.5H4.5Z"/><path d="M7.5 9.5H13.5M7.5 12.8H11.5" stroke-linecap="round"/></svg>
+        <span>摘录笔记</span>
+      </button>
+      <button data-nav="stats">
+        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 16V10M8.5 16V6M13 16V11.5M17 16V4" stroke-linecap="round"/></svg>
+        <span>阅读统计</span>
+      </button>
+      <button data-nav="settings">
+        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10" cy="10" r="2.8"/><path d="M10 3.2V5M10 15V16.8M3.2 10H5M15 10H16.8M5.2 5.2L6.5 6.5M13.5 13.5L14.8 14.8M14.8 5.2L13.5 6.5M6.5 13.5L5.2 14.8" stroke-linecap="round"/></svg>
+        <span>设置</span>
+      </button>
     </nav>
+
+    <div class="sb-art" aria-hidden="true">
+      <svg viewBox="0 0 220 90" fill="none">
+        <path d="M0 84 Q56 42 114 68 T220 50 L220 90 L0 90 Z" fill="currentColor" opacity=".1"/>
+        <path d="M0 90 Q78 52 152 76 T220 66 L220 90 Z" fill="currentColor" opacity=".16"/>
+        <path d="M18 82 Q62 56 106 78" stroke="currentColor" stroke-width="1" opacity=".24"/>
+      </svg>
+    </div>
+  </aside>
+
+  <!-- Main Workspace -->
+  <div class="main-wrap" id="mainWrap">
+    <!-- Mobile Top Header -->
+    <header class="mob-header">
+      <div class="mob-brand">书屋 <small>Shuwu</small></div>
+      <button class="mob-search-btn" data-open-search aria-label="全局搜索">
+        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="9" r="5.5"/><path d="M13.5 13.5L17 17" stroke-linecap="round"/></svg>
+        <span>搜索书屋</span>
+      </button>
+    </header>
+
+    <main id="main">
+      <div class="empty" id="bootHint">正在推开林间书房的门…</div>
+    </main>
   </div>
-</header>
 
-<main id="main">
-  <div class="empty" id="bootHint">正在打开书屋…</div>
-</main>
+  <!-- Mobile Bottom Tab Bar -->
+  <nav class="mob-nav" aria-label="移动端导航">
+    <button data-nav="home" class="on">
+      <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 9.5L10 3.5L17 9.5"/><path d="M5 8.5V16.5H15V8.5"/></svg>
+      <span>首页</span>
+    </button>
+    <button data-nav="shelf">
+      <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3.5" y="3.5" width="4" height="13" rx="1"/><rect x="8.5" y="3.5" width="4" height="13" rx="1"/><path d="M13.8 4.2L16.8 16.2" stroke-linecap="round"/></svg>
+      <span>书架</span>
+    </button>
+    <button data-nav="notes">
+      <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4.5 3.5H13.5L16.5 6.5V16.5H4.5Z"/><path d="M7.5 9.5H13.5M7.5 12.8H11.5" stroke-linecap="round"/></svg>
+      <span>笔记</span>
+    </button>
+    <button data-nav="stats">
+      <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 16V10M8.5 16V6M13 16V11.5M17 16V4" stroke-linecap="round"/></svg>
+      <span>统计</span>
+    </button>
+    <button data-nav="settings">
+      <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10" cy="10" r="2.8"/><path d="M10 3.2V5M10 15V16.8M3.2 10H5M15 10H16.8" stroke-linecap="round"/></svg>
+      <span>设置</span>
+    </button>
+  </nav>
+</div>
 
+<!-- Hidden File Inputs -->
 <input type="file" id="fileIn" accept=".txt,.md,.markdown,.epub,.zip,text/plain,text/markdown,application/epub+zip,application/zip" multiple hidden>
 <input type="file" id="attachIn" accept=".txt,.md,.markdown,.epub,.zip,text/plain,text/markdown,application/epub+zip,application/zip" hidden>
 <input type="file" id="backupIn" accept=".json,application/json" hidden>
 <input type="file" id="coverIn" accept="image/*" hidden>
 
+<!-- Modals -->
 <dialog id="dlg"><div class="dlg" id="dlgBody"></div></dialog>
 <dialog id="confirmDlg"><div class="dlg" id="confirmBody"></div></dialog>
 
+<!-- Global Search Spotlight Modal -->
+<dialog id="searchDlg" class="gs-dlg" aria-label="全局搜索">
+  <div class="gs-wrap">
+    <div class="gs-top">
+      <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" style="opacity:.55;flex:none"><circle cx="9" cy="9" r="5.5"/><path d="M13.5 13.5L17 17" stroke-linecap="round"/></svg>
+      <input id="gsInput" type="search" placeholder="搜索全部书籍、书单、摘录批注、独立笔记与全库正文…" autocomplete="off">
+      <button class="btn-ghost" id="gsClose" title="关闭 (Esc)">Esc</button>
+    </div>
+    <div class="gs-body" id="gsBody"></div>
+  </div>
+</dialog>
+
+<!-- Drag & Drop Overlay -->
 <div id="dropMask" aria-hidden="true">
   <div class="drop-box">
-    <b>松开即可放进书架</b>
+    <b>松开即可放进林间书柜</b>
     <span>支持 TXT / Markdown / EPUB / ZIP（含内嵌 EPUB）</span>
   </div>
 </div>
 
+<!-- SW Update Bar -->
 <div id="updateBar" role="status" aria-live="polite">
   <span>发现新版本书屋</span>
   <button class="btn primary sm" id="updateReload">立即更新</button>
@@ -54,30 +143,57 @@
 
 <div id="toast" role="status" aria-live="polite"></div>
 
+<!-- Immersive 3-Pane / Responsive Reader -->
 <div id="reader" aria-label="阅读器">
   <div class="rbar" id="rTop">
-    <button id="rBack" title="返回书架 (Esc)">‹ 书架</button>
+    <button id="rBack" title="返回 (Esc)">‹ 返回</button>
     <div class="rhead">
       <div class="t" id="rTitle"></div>
       <div class="p" id="rProg"></div>
     </div>
-    <button id="rSearchBtn" title="书内搜索 (/)">搜索</button>
-    <button id="rMarkBtn" title="书签与摘录 (M)">标记</button>
+    <button id="rSearchBtn" title="本书搜索 (/)">搜索</button>
+    <button id="rSetBtn" title="排版设置 (A)">Aa 排版</button>
+    <button id="rSpreadBtn" class="desk-only" title="双栏对开切换">双栏</button>
+    <button id="rBmBtn" class="desk-only" title="添加书签 (B)">书签</button>
     <button id="rTocBtn" title="目录 (T)">目录</button>
-    <button id="rSetBtn" title="排版设置 (A)">Aa</button>
+    <button id="rMarkBtn" title="笔记批注 (M)">笔记</button>
   </div>
+
+  <!-- Desktop Docked Left TOC Sidebar -->
+  <aside class="r-side r-side-l" id="rSideLeft" aria-label="章节目录侧栏">
+    <div class="rs-head">
+      <b>目录</b>
+      <button class="rs-close" id="rSideCloseL" title="收起目录">×</button>
+    </div>
+    <div class="rs-body" id="rSideLeftBody"></div>
+  </aside>
 
   <div id="rscroll"><div id="rcontent"></div></div>
 
+  <!-- Desktop Docked Right Notes Sidebar -->
+  <aside class="r-side r-side-r" id="rSideRight" aria-label="本书笔记批注侧栏">
+    <div class="rs-head">
+      <b>笔记批注 (<span id="rSideRightCnt">0</span>)</b>
+      <span style="display:flex;gap:4px">
+        <button class="rs-act" id="rSideAddBm">＋ 书签</button>
+        <button class="rs-act" id="rSideExp">导出</button>
+        <button class="rs-close" id="rSideCloseR" title="收起笔记">×</button>
+      </span>
+    </div>
+    <div class="rs-body" id="rSideRightBody"></div>
+  </aside>
+
   <div class="rbar" id="rBottom">
-    <button id="rPrev">上一章</button>
-    <div class="ptrack" id="rTrack" role="slider" aria-label="全书阅读进度"><i><b id="rFill"></b></i></div>
-    <button id="rNext">下一章</button>
+    <button id="rPrev">‹ 上一章</button>
+    <span class="rbot-ch desk-only" id="rBotCh"></span>
+    <div class="ptrack" id="rTrack" role="slider" tabindex="0" aria-label="全书阅读进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i><b id="rFill"></b></i></div>
+    <span class="rbot-meta desk-only" id="rBotMeta"></span>
+    <button id="rNext">下一章 ›</button>
   </div>
 
   <div class="sheet" id="rToc" aria-label="章节目录"></div>
   <div class="sheet" id="rMarks" aria-label="书签与摘录"></div>
-  <div class="sheet" id="rSearch" aria-label="书内全文搜索"></div>
+  <div class="sheet" id="rSearch" aria-label="本书全文搜索"></div>
   <div class="sheet" id="rNoteSheet" aria-label="批注编辑"></div>
 
   <div class="sheet" id="rSet" aria-label="阅读排版设置">
@@ -130,10 +246,10 @@
   </div>
 
   <div id="selBar" role="toolbar" aria-label="划词标注栏">
-    <button class="cdot" data-hl="amber" style="background:#E8B84B" title="琥珀高亮"></button>
-    <button class="cdot" data-hl="sage" style="background:#6BA375" title="苔绿高亮"></button>
-    <button class="cdot" data-hl="sky" style="background:#5D9BD5" title="晴蓝高亮"></button>
-    <button class="cdot" data-hl="rose" style="background:#D97B7E" title="胭脂高亮"></button>
+    <button class="cdot" data-hl="amber" style="background:#E8C55B" title="暖黄高亮"></button>
+    <button class="cdot" data-hl="sage" style="background:#6DA378" title="松绿高亮"></button>
+    <button class="cdot" data-hl="sky" style="background:#629DD2" title="晴蓝高亮"></button>
+    <button class="cdot" data-hl="rose" style="background:#D9858A" title="柔粉高亮"></button>
     <span class="sep"></span>
     <button class="sact" id="selNoteBtn">写想法</button>
     <button class="sact" id="selCopyBtn">复制</button>
@@ -144,8 +260,8 @@
 if (location.protocol === 'file:') {
   document.getElementById('bootHint').innerHTML =
     '<b style="color:var(--text)">请通过本地静态服务器或线上网址打开</b><br>' +
-    '书屋 v2.0 使用原生 ES Modules 架构，浏览器禁止在 <code>file://</code> 协议下加载模块。<br><br>' +
-    '在当前文件夹运行 <code>python -m http.server 8000</code> 或 <code>npx serve .</code>，再访问 <b>http://localhost:8000</b> 即可。';
+    '书屋 v2.0 使用原生 ES Modules 与 Web Worker，浏览器限制 <code>file://</code> 协议加载模块。<br><br>' +
+    '在当前目录运行 <code>python -m http.server 8000</code> 或 <code>npx serve .</code>，再访问 <b>http://localhost:8000</b>。';
 }
 </script>
 <script type="module" src="js/app.js"></script>

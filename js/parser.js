@@ -1,4 +1,4 @@
-import { esc } from './state.js';
+import { esc, safeImageUrl } from './state.js';
 
 export const BOOK_EXT = /\.(txt|md|markdown|epub|zip)$/i;
 const INNER_EXT = /\.(txt|md|markdown|epub)$/i;
@@ -30,12 +30,39 @@ function yieldMain() {
 
 /* ---------- Binary ZIP Reader ---------- */
 
-async function inflateRaw(u8) {
+const MAX_ZIP_ENTRY_BYTES = 64 * 1024 * 1024; // 64 MB safety cap per decompressed entry
+
+async function inflateRaw(u8, maxBytes = MAX_ZIP_ENTRY_BYTES) {
   if (typeof DecompressionStream === 'undefined') {
     throw new Error('当前浏览器版本较旧，不支持原生解压 EPUB/ZIP，请升级浏览器或先用 TXT');
   }
   const stream = new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+  const reader = stream.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (value) {
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel();
+          throw new Error('压缩包内单文件体积超过安全上限（64 MB），已中止解压');
+        }
+        chunks.push(value);
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const ch of chunks) {
+    out.set(ch, offset);
+    offset += ch.byteLength;
+  }
+  return out;
 }
 
 export async function readZip(buf) {
@@ -82,12 +109,17 @@ export async function readZip(buf) {
       const key = findName(name);
       if (!key) return null;
       const e = entries[key];
+      if (e.usize > MAX_ZIP_ENTRY_BYTES || e.csize > MAX_ZIP_ENTRY_BYTES) {
+        throw new Error('压缩包内单文件体积超过安全上限（64 MB）');
+      }
+      if (e.off + 30 > u8.length) throw new Error('压缩包结构损坏');
       const ln = dv.getUint16(e.off + 26, true);
       const le = dv.getUint16(e.off + 28, true);
       const start = e.off + 30 + ln + le;
+      if (start < 0 || start + e.csize > u8.length) throw new Error('压缩包数据范围越界');
       const data = u8.subarray(start, start + e.csize);
       if (e.method === 0) return data.slice();
-      if (e.method === 8) return inflateRaw(data);
+      if (e.method === 8) return inflateRaw(data, MAX_ZIP_ENTRY_BYTES);
       throw new Error('压缩包使用了不支持的压缩算法');
     },
     async text(name) {
@@ -213,6 +245,49 @@ async function cleanChapter(body, base, zip) {
     }
   }
   await walk(body, out);
+  return out.innerHTML;
+}
+
+/**
+ * Re-sanitize persisted chapter HTML (e.g. from imported external JSON backups)
+ * against the same strict tag whitelist and safe data:image/ URL rules.
+ */
+export function sanitizeChapterHtml(rawHtml) {
+  if (!rawHtml) return '';
+  if (typeof DOMParser === 'undefined' || typeof document === 'undefined') {
+    return esc(String(rawHtml));
+  }
+  const doc = new DOMParser().parseFromString(String(rawHtml), 'text/html');
+  const out = document.createElement('div');
+  function walk(src, dst) {
+    for (const n of Array.from(src.childNodes)) {
+      if (n.nodeType === 3) {
+        dst.appendChild(document.createTextNode(n.nodeValue));
+        continue;
+      }
+      if (n.nodeType !== 1) continue;
+      const tag = (n.localName || '').toLowerCase();
+      if (DROP.has(tag)) continue;
+      if (tag === 'img') {
+        const srcUrl = safeImageUrl(n.getAttribute('src'));
+        if (srcUrl) {
+          const img = document.createElement('img');
+          img.src = srcUrl;
+          img.alt = '';
+          dst.appendChild(img);
+        }
+        continue;
+      }
+      if (!KEEP.has(tag)) {
+        walk(n, dst);
+        continue;
+      }
+      const el = document.createElement(tag === 'a' ? 'span' : tag);
+      dst.appendChild(el);
+      walk(n, el);
+    }
+  }
+  if (doc.body) walk(doc.body, out);
   return out.innerHTML;
 }
 

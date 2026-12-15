@@ -1,63 +1,50 @@
-import { dbDel, dbDeleteBookAtomic, dbMarksByBook, dbPut } from './db.js';
-import { imageToCover, parseTxt, readEbook } from './parser.js';
+import { openBookEditModal } from './book.js';
+import { dbPut } from './db.js';
+import { openListEditor, renderListCardsGrid } from './lists.js';
+import { parseTxt, readEbook } from './parser.js';
 import { openReader } from './reader.js';
 import { installSampleBook, SAMPLE_TITLE } from './sample.js';
+import { invalidateSearchIndex } from './search.js';
 import {
-  $, $$, STATUS, bumpMark, coverStyle, downloadText, esc, formatDuration,
-  loadAll, mdForBook, savePrefs, state, today, toast, triggerRender,
-  uiAlert, uiConfirm, uid,
+  $, $$, STATUS, coverStyle, esc, formatDuration, hashStr, loadAll, navigate,
+  plainLen, renderBookCoverInner, safeImageUrl, savePrefs, state, tagsOf, today,
+  toast, triggerRender, uiAlert, uiConfirm, uid,
 } from './state.js';
 
 const SORTS = [
-  ['recent', '最近在看'],
-  ['title', '书名'],
-  ['author', '作者'],
-  ['rating', '评分'],
-  ['finish', '读完日期'],
+  ['recent', '最近阅读'],
+  ['created', '按添加时间'],
+  ['finish', '按读完日期'],
+  ['title', '按书名'],
+  ['author', '按作者'],
+  ['rating', '按评分'],
 ];
 
-let attachTarget = null;
-let dlgMarks = [];
-let coverDlg = null;
 let lastCols = 0;
 
-export function getAttachTarget() {
-  return attachTarget;
-}
-export function clearAttachTarget() {
-  attachTarget = null;
-}
-export function getCoverDlg() {
-  return coverDlg;
-}
-
 function calcShelfCols() {
-  const w = Math.min(1060, window.innerWidth) - 44;
-  if (w >= 860) return 6;
-  if (w >= 680) return 5;
-  if (w >= 480) return 4;
+  const mainEl = $('#main');
+  const w = mainEl ? mainEl.clientWidth : Math.min(1100, window.innerWidth) - 48;
+  if (w >= 900) return 6;
+  if (w >= 720) return 5;
+  if (w >= 520) return 4;
   return 3;
 }
 
 function sortBooks(arr, mode) {
   const a = arr.slice();
-  if (mode === 'title') a.sort((x, y) => (x.title || '').localeCompare(y.title || '', 'zh'));
+  if (mode === 'created') a.sort((x, y) => (y.created || 0) - (x.created || 0));
+  else if (mode === 'finish') a.sort((x, y) => (y.finish || '').localeCompare(x.finish || '') || (y.updated || 0) - (x.updated || 0));
+  else if (mode === 'title') a.sort((x, y) => (x.title || '').localeCompare(y.title || '', 'zh'));
   else if (mode === 'author') a.sort((x, y) => (x.author || '').localeCompare(y.author || '', 'zh'));
   else if (mode === 'rating') a.sort((x, y) => (y.rating || 0) - (x.rating || 0) || (y.updated || 0) - (x.updated || 0));
-  else if (mode === 'finish') a.sort((x, y) => (y.finish || '').localeCompare(x.finish || '') || (y.updated || 0) - (x.updated || 0));
-  else a.sort((x, y) => (y.updated || y.created || 0) - (x.updated || x.created || 0));
+  else a.sort((x, y) => (y.lastReadAt || y.updated || y.created || 0) - (x.lastReadAt || x.updated || x.created || 0));
   return a;
-}
-
-function tagsOf(b) {
-  return String(b.tags || '')
-    .split(/[,，;；、\s]+/)
-    .filter(Boolean);
 }
 
 function allTags() {
   const m = new Map();
-  state.books.forEach(b => tagsOf(b).forEach(t => m.set(t, (m.get(t) || 0) + 1)));
+  state.books.forEach(b => tagsOf(b.tags).forEach(t => m.set(t, (m.get(t) || 0) + 1)));
   return Array.from(m.keys()).sort((a, b) => m.get(b) - m.get(a) || a.localeCompare(b, 'zh'));
 }
 
@@ -80,24 +67,6 @@ function hl(s, q) {
   return out;
 }
 
-export function bindOpen(sel, cb) {
-  $$(sel).forEach(el => {
-    el.onclick = () => cb(el);
-    el.onkeydown = e => {
-      if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
-        e.preventDefault();
-        cb(el);
-      }
-    };
-  });
-}
-
-function sinkOf(id) {
-  let h = 0;
-  for (const ch of String(id || '')) h = (h * 31 + ch.codePointAt(0)) >>> 0;
-  return h % 7;
-}
-
 export function bkLabel(b) {
   const pct = Math.round((b.progress || 0) * 100);
   return `《${b.title || '未命名'}》${b.author ? '，' + b.author : ''}，${STATUS[b.status] || ''}${
@@ -105,200 +74,246 @@ export function bkLabel(b) {
   }`;
 }
 
-function bkHtml(b) {
+function bkCabinetHtml(b, q) {
   const st = b.status;
   const pct = Math.round((b.progress || 0) * 100);
-  const bar = b.hasFile
-    ? `<span class="st${st === 'done' ? ' done' : st === 'want' ? ' want' : ''}"><i style="width:${pct}%"></i></span>`
-    : '';
-  return `<div class="bk" data-id="${b.id}" role="button" tabindex="0" aria-label="${esc(bkLabel(b))}" style="--sink:${sinkOf(
-    b.id
-  )}px">
-    <div class="cv" style="${coverStyle(b)}">
+  const sink = hashStr(b.id) % 5;
+  const hasCustomCover = !!safeImageUrl(b.cover);
+  const showCap = hasCustomCover || !!q;
+  return `<div class="cab-bk" data-id="${esc(b.id)}" role="button" tabindex="0" aria-label="${esc(bkLabel(b))}" style="--sink:${sink}px">
+    <div class="cab-cv" style="${coverStyle(b)}">
+      ${renderBookCoverInner(b, false)}
+      ${state.markCount[b.id] ? `<span class="cab-mb">摘${state.markCount[b.id]}</span>` : ''}
+      ${showCap ? `<div class="cab-cap">${hl(b.title, q)}</div>` : ''}
       ${
-        b.cover
-          ? `<img class="cvi" src="${esc(b.cover)}" alt="">`
-          : `<div class="tx"><div class="ct">${esc(b.title)}</div><div class="rule"></div><div class="ca">${esc(
-              b.author
-            )}</div></div>`
+        b.hasFile
+          ? `<span class="cab-st${st === 'done' ? ' done' : ''}"><i style="width:${pct}%"></i></span>`
+          : ''
       }
-      ${state.markCount[b.id] ? `<span class="mb">摘${state.markCount[b.id]}</span>` : ''}
-      ${bar}
     </div>
-    ${st === 'reading' ? '<span class="rb"></span>' : ''}
+    ${st === 'reading' ? '<span class="cab-rb" aria-hidden="true"></span>' : ''}
   </div>`;
 }
 
-function capHtml(b, q) {
-  const st = b.status;
-  const dot = st === 'reading' ? ' reading' : st === 'done' ? ' done' : '';
-  const pct = b.hasFile ? Math.round((b.progress || 0) * 100) : 0;
-  return `<div class="cap" data-id="${b.id}" tabindex="0" role="button" aria-label="${esc(bkLabel(b))}"><div class="t"><span class="dot${dot}"></span>${hl(
-    b.title,
-    q
-  )}</div>
-    <div class="bar"><i style="width:${pct}%"></i></div></div>`;
-}
-
-function shelfHtml(list, q) {
+function cabinetHtml(list, q) {
   const cols = calcShelfCols();
   lastCols = cols;
-  let out = `<div class="shelf" style="--cols:${cols}">`;
+  let rows = '';
   for (let i = 0; i < list.length; i += cols) {
     const g = list.slice(i, i + cols);
-    out += '<div class="shelfRow"><div class="bks">' + g.map(bkHtml).join('') + '</div>';
-    out += '<div class="plank"></div>';
-    out += '<div class="caps">' + g.map(b => capHtml(b, q)).join('') + '</div></div>';
+    rows += `<div class="cab-row">
+      <div class="cab-bks" style="--cols:${cols}">${g.map(b => bkCabinetHtml(b, q)).join('')}</div>
+      <div class="cab-plank"></div>
+    </div>`;
   }
-  return out + '</div>';
+  return `<div class="cabinet">${rows}</div>`;
 }
 
 function rowHtml(b, q) {
   const fmt = (b.fileType || '').toUpperCase();
   const dur = b.readSec ? formatDuration(b.readSec) : '';
   return `<div class="rowc" data-id="${b.id}" role="button" tabindex="0" aria-label="${esc(bkLabel(b))}">
-    <div class="mc" style="${coverStyle(b)}">${
-    b.cover ? `<img src="${esc(b.cover)}" alt="">` : esc((b.title || '').slice(0, 4))
-  }</div>
+    <div class="mc" style="${coverStyle(b)}">${renderBookCoverInner(b, true)}</div>
     <div class="mi">
       <div class="t">${hl(b.title, q)}</div>
       <div class="s">
         <span class="badge s-${b.status}">${STATUS[b.status]}</span>
         ${b.author ? `<span>${esc(b.author)}</span>` : ''}
-        ${b.rating ? `<span style="color:#e0a43a">${'★'.repeat(b.rating)}</span>` : ''}
+        ${b.rating ? `<span style="color:#D8A24A">${'★'.repeat(b.rating)}</span>` : ''}
         ${fmt ? `<span>${fmt}</span>` : ''}
         ${dur ? `<span>已读 ${dur}</span>` : ''}
+        ${state.markCount[b.id] ? `<span>摘录 ${state.markCount[b.id]}</span>` : ''}
       </div>
       ${b.hasFile ? `<div class="bar"><i style="width:${Math.round((b.progress || 0) * 100)}%"></i></div>` : ''}
     </div>
+    ${b.hasFile ? `<button class="btn sm" data-quickread="${b.id}">阅读</button>` : ''}
   </div>`;
 }
 
 export function renderShelf() {
   const p = state.prefs;
+  const tab = state.shelfTab || 'all';
+  const tabs = [
+    ['all', `我的书架 (${state.books.length})`],
+    ['lists', `自定义书单 (${state.lists.length})`],
+    ['reading', `正在阅读 (${state.books.filter(b => b.status === 'reading').length})`],
+    ['done', `已读 (${state.books.filter(b => b.status === 'done').length})`],
+    ['want', `想读 (${state.books.filter(b => b.status === 'want').length})`],
+  ];
+
   $('#main').innerHTML = `
-    <div class="toolbar">
-      <input class="search" id="q" type="search" placeholder="搜书名、作者、标签、笔记" value="${esc(state.query)}">
-      <button class="btn" id="addBtn">＋ 记一本书</button>
-      <button class="btn primary" id="impBtn">导入电子书</button>
-      <button class="btn" id="pasteBtn">粘贴文本</button>
-      <select class="sel" id="sortSel" title="排序">${SORTS.map(
-        ([k, l]) => `<option value="${k}" ${(p.sort || 'recent') === k ? 'selected' : ''}>${l}</option>`
-      ).join('')}</select>
-      <button class="btn" id="viewBtn" title="${p.view === 'list' ? '切换成木架视图' : '切换成列表视图'}">${
-    p.view === 'list' ? '▦' : '☰'
-  }</button>
+    <div class="shelf-head">
+      <div class="tab-bar" role="tablist">
+        ${tabs.map(([k, l]) => `<button class="tab-btn ${tab === k ? 'on' : ''}" data-stab="${k}">${l}</button>`).join('')}
+      </div>
+      <div class="shelf-head-acts">
+        <input class="search sm-search" id="shelfQ" type="search" placeholder="筛选书名、作者、标签…" value="${esc(state.query)}">
+        ${
+          tab === 'lists'
+            ? '<button class="btn primary" id="newListBtn">＋ 新建书单</button>'
+            : `<button class="btn" id="pasteBtn" title="粘贴长文或 Markdown">粘贴</button>
+               <button class="btn" id="addBtn" title="手动登记纸质书或书单">＋ 记书</button>
+               <button class="btn primary" id="impBtn">＋ 导入书籍</button>`
+        }
+      </div>
     </div>
-    <div class="chips" id="chips"></div>
-    <div class="chips tags" id="tags"></div>
-    <div id="list"></div>`;
 
-  $('#q').oninput = e => {
-    state.query = e.target.value;
-    renderList();
-  };
-  $('#addBtn').onclick = () => openEdit(null);
-  $('#impBtn').onclick = () => $('#fileIn').click();
-  $('#pasteBtn').onclick = openPaste;
-  $('#sortSel').onchange = e => {
-    state.prefs.sort = e.target.value;
-    savePrefs();
-    renderList();
-  };
-  $('#viewBtn').onclick = () => {
-    state.prefs.view = state.prefs.view === 'list' ? 'grid' : 'list';
-    savePrefs();
-    renderShelf();
-  };
-  renderList();
-}
+    ${
+      tab !== 'lists'
+        ? `<div class="shelf-subbar">
+            <div class="seg" role="group" aria-label="视图切换">
+              <button class="${p.view !== 'list' ? 'on' : ''}" data-vmode="grid">木架视图</button>
+              <button class="${p.view === 'list' ? 'on' : ''}" data-vmode="list">列表视图</button>
+            </div>
+            <div class="shelf-filters">
+              <select class="sel" id="fmtSel" title="按文件类型筛选">
+                <option value="all" ${(p.fileFilter || 'all') === 'all' ? 'selected' : ''}>全部类型</option>
+                <option value="ebook" ${p.fileFilter === 'ebook' ? 'selected' : ''}>有电子书</option>
+                <option value="record" ${p.fileFilter === 'record' ? 'selected' : ''}>纯书单记录</option>
+              </select>
+              <select class="sel" id="tagSel" title="按标签筛选">
+                <option value="">全部标签</option>
+                ${allTags()
+                  .map(t => `<option value="${esc(t)}" ${p.tag === t ? 'selected' : ''}>#${esc(t)}</option>`)
+                  .join('')}
+              </select>
+              <select class="sel" id="sortSel" title="排序方式">
+                ${SORTS.map(([k, l]) => `<option value="${k}" ${(p.sort || 'recent') === k ? 'selected' : ''}>${l}</option>`).join('')}
+              </select>
+            </div>
+          </div>`
+        : ''
+    }
 
-export function renderList() {
-  const f = state.prefs.filter;
-  const q = state.query.trim().toLowerCase();
-  const tag = state.prefs.tag || '';
-  const match = b => f === 'all' || b.status === f || (f === 'ebook' && b.hasFile);
-  const hit = b => !q || [b.title, b.author, b.tags, b.notes].join(' ').toLowerCase().includes(q);
-  const list = sortBooks(
-    state.books.filter(b => match(b) && hit(b) && (!tag || tagsOf(b).includes(tag))),
-    state.prefs.sort || 'recent'
-  );
-  const cnt = k =>
-    k === 'all'
-      ? state.books.length
-      : k === 'ebook'
-        ? state.books.filter(b => b.hasFile).length
-        : state.books.filter(b => b.status === k).length;
+    <div id="shelfBody"></div>`;
 
-  $('#chips').innerHTML = [
-    ['all', '全部'],
-    ['reading', '在读'],
-    ['want', '想读'],
-    ['done', '读过'],
-    ['ebook', '有电子书'],
-  ]
-    .map(([k, l]) => `<button class="chip ${f === k ? 'on' : ''}" data-f="${k}">${l} ${cnt(k)}</button>`)
-    .join('');
-
-  $$('#chips .chip').forEach(c => {
-    c.onclick = () => {
-      state.prefs.filter = c.dataset.f;
-      savePrefs();
-      renderList();
+  $$('[data-stab]').forEach(btn => {
+    btn.onclick = () => {
+      state.shelfTab = btn.dataset.stab;
+      renderShelf();
     };
   });
 
-  const tags = allTags();
-  const tagBox = $('#tags');
-  if (tagBox) {
-    tagBox.style.display = tags.length || tag ? '' : 'none';
-    tagBox.innerHTML =
-      tags
-        .slice(0, 16)
-        .map(t => `<button class="chip ${tag === t ? 'on' : ''}" data-tag="${esc(t)}">${esc(t)}</button>`)
-        .join('') + (tag ? '<button class="chip" data-tag="">× 清除</button>' : '');
-    tagBox.querySelectorAll('.chip').forEach(c => {
-      c.onclick = () => {
-        state.prefs.tag = c.dataset.tag || '';
-        savePrefs();
-        renderList();
-      };
-    });
-  }
-
-  const cols = calcShelfCols();
-  $('#list').innerHTML = list.length
-    ? state.prefs.view === 'list'
-      ? `<div class="rows">${list.map(b => rowHtml(b, q)).join('')}</div>`
-      : shelfHtml(list, q)
-    : state.books.length
-      ? '<div class="empty">没有符合当前筛选条件的书</div>'
-      : `<div class="shelf" style="--cols:${Math.min(cols, 4)};margin-top:4px"><div class="shelfRow"><div class="bks">` +
-        Array.from({ length: Math.min(cols, 4) })
-          .map(() => '<div class="bk"><div class="cv slot"><div class="tx"><div class="ct">＋</div></div></div></div>')
-          .join('') +
-        `</div><div class="plank"></div></div></div>
-        <div class="empty">
-          <b style="color:var(--text);font-size:15px">书架还是空的</b><br>
-          <span style="font-size:12.5px;color:var(--muted)">拖拽或导入 TXT / Markdown / EPUB / ZIP，或者先放进一本内置示例书试试阅读器。</span>
-          <div class="empty-acts">
-            <button class="btn accent" id="demoBookBtn">一键体验示例书</button>
-            <button class="btn primary" id="emptyImpBtn">导入电子书</button>
-          </div>
-        </div>`;
-
-  if ($('#demoBookBtn')) {
-    $('#demoBookBtn').onclick = async () => {
-      await loadSampleBookAndOpen(true);
+  if ($('#shelfQ')) {
+    $('#shelfQ').oninput = e => {
+      state.query = e.target.value;
+      renderShelfBody();
     };
   }
-  if ($('#emptyImpBtn')) {
-    $('#emptyImpBtn').onclick = () => $('#fileIn').click();
+  if ($('#newListBtn')) $('#newListBtn').onclick = () => openListEditor(null);
+  if ($('#impBtn')) $('#impBtn').onclick = () => $('#fileIn').click();
+  if ($('#pasteBtn')) $('#pasteBtn').onclick = openPaste;
+  if ($('#addBtn')) $('#addBtn').onclick = () => openBookEditModal(null);
+
+  $$('[data-vmode]').forEach(btn => {
+    btn.onclick = () => {
+      state.prefs.view = btn.dataset.vmode;
+      savePrefs();
+      renderShelf();
+    };
+  });
+
+  if ($('#fmtSel')) {
+    $('#fmtSel').onchange = e => {
+      state.prefs.fileFilter = e.target.value;
+      savePrefs();
+      renderShelfBody();
+    };
   }
 
-  bindOpen('.bk[data-id],.cap[data-id],.rowc[data-id]', el => {
-    const bk = state.books.find(b => b.id === el.dataset.id);
-    if (bk) openEdit(bk);
+  if ($('#tagSel')) {
+    $('#tagSel').onchange = e => {
+      state.prefs.tag = e.target.value;
+      savePrefs();
+      renderShelfBody();
+    };
+  }
+
+  if ($('#sortSel')) {
+    $('#sortSel').onchange = e => {
+      state.prefs.sort = e.target.value;
+      savePrefs();
+      renderShelfBody();
+    };
+  }
+
+  renderShelfBody();
+}
+
+export function renderShelfBody() {
+  const host = $('#shelfBody');
+  if (!host) return;
+  const tab = state.shelfTab || 'all';
+  const q = state.query.trim().toLowerCase();
+
+  if (tab === 'lists') {
+    const filtered = state.lists.filter(l => !q || [l.name, l.desc].join(' ').toLowerCase().includes(q));
+    renderListCardsGrid(filtered, '#shelfBody');
+    return;
+  }
+
+  const tag = state.prefs.tag || '';
+  const ff = state.prefs.fileFilter || 'all';
+  const list = sortBooks(
+    state.books.filter(b => {
+      if (tab !== 'all' && b.status !== tab) return false;
+      if (ff === 'ebook' && !b.hasFile) return false;
+      if (ff === 'record' && b.hasFile) return false;
+      if (tag && !tagsOf(b.tags).includes(tag)) return false;
+      if (q && ![b.title, b.author, b.tags, b.intro, b.notes].join(' ').toLowerCase().includes(q)) return false;
+      return true;
+    }),
+    state.prefs.sort || 'recent'
+  );
+
+  if (!list.length) {
+    if (state.books.length) {
+      host.innerHTML = `<div class="card empty-card">当前筛选条件下没有书籍</div>`;
+    } else {
+      host.innerHTML = `
+        <div class="cabinet">
+          <div class="cab-row">
+            <div class="cab-bks" style="--cols:4">
+              ${[0, 1, 2, 3].map(() => '<div class="cab-bk"><div class="cab-cv slot"><span>＋</span></div></div>').join('')}
+            </div>
+            <div class="cab-plank"></div>
+          </div>
+        </div>
+        <div class="empty">
+          <b style="color:var(--text);font-size:15px">书柜还是空的</b><br>
+          <span class="muted">拖入 TXT / Markdown / EPUB / ZIP 文件，或一键放入内置示例书单与读本完整体验。</span>
+          <div class="empty-acts">
+            <button class="btn primary" id="demoBookBtn">一键体验示例书</button>
+            <button class="btn" id="emptyImpBtn">导入电子书</button>
+          </div>
+        </div>`;
+      if ($('#demoBookBtn')) $('#demoBookBtn').onclick = () => loadSampleBookAndOpen(false);
+      if ($('#emptyImpBtn')) $('#emptyImpBtn').onclick = () => $('#fileIn').click();
+    }
+    return;
+  }
+
+  host.innerHTML =
+    state.prefs.view === 'list'
+      ? `<div class="rows">${list.map(b => rowHtml(b, q)).join('')}</div>`
+      : cabinetHtml(list, q);
+
+  host.querySelectorAll('[data-quickread]').forEach(btn => {
+    btn.onclick = e => {
+      e.stopPropagation();
+      openReader(btn.dataset.quickread);
+    };
+  });
+
+  host.querySelectorAll('.cab-bk[data-id], .rowc[data-id]').forEach(el => {
+    const go = () => navigate('book', { bookId: el.dataset.id });
+    el.onclick = go;
+    el.onkeydown = e => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        go();
+      }
+    };
   });
 }
 
@@ -306,255 +321,18 @@ export async function loadSampleBookAndOpen(openNow = false) {
   const existing = state.books.find(b => b.isSample || b.title === SAMPLE_TITLE);
   if (existing) {
     if (openNow) openReader(existing.id);
-    else toast('示例书已经在你的书架上了');
+    else toast('示例书套件已经在你的书屋里了');
     return existing;
   }
   const bk = await installSampleBook();
+  invalidateSearchIndex();
   await loadAll();
-  state.prefs.filter = 'all';
   state.prefs.tag = '';
   savePrefs();
   triggerRender();
-  toast('已载入示例书《' + bk.title + '》');
+  toast('已载入示例书、书单、高亮回忆与随笔');
   if (openNow) openReader(bk.id);
   return bk;
-}
-
-/* ---------- Book Editor Dialog ---------- */
-
-function mkRowHtml(m) {
-  const meta = `<div class="q"><span>${esc(m.chTitle || '')} · ${new Date(m.created).toLocaleDateString(
-    'zh-CN'
-  )}</span><span><button data-mkdel="${m.id}">删除</button></span></div>`;
-  if (m.type === 'bm') {
-    return `<div class="mk"><b>🔖 书签</b>${meta}</div>`;
-  }
-  const color = m.color || 'amber';
-  return `<div class="mk">
-    <div class="mk-quote c-${esc(color)}">${esc((m.text || '').slice(0, 200))}${
-    (m.text || '').length > 200 ? '…' : ''
-  }</div>
-    ${m.note ? `<div class="mk-note">${esc(m.note)}</div>` : ''}
-    ${meta}
-  </div>`;
-}
-
-export async function openEdit(b) {
-  const isNew = !b;
-  const d = b
-    ? { ...b }
-    : {
-        id: uid(),
-        title: '',
-        author: '',
-        status: 'want',
-        rating: 0,
-        tags: '',
-        notes: '',
-        start: '',
-        finish: '',
-        created: Date.now(),
-      };
-  dlgMarks = [];
-  if (!isNew) {
-    try {
-      dlgMarks = (await dbMarksByBook(d.id)).sort((x, y) => y.created - x.created);
-    } catch (e) {}
-  }
-
-  const metaBits = [];
-  if (d.hasFile) {
-    metaBits.push(`${(d.fileType || 'txt').toUpperCase()} · ${d.chapterCount} 章 · 读到 ${Math.round((d.progress || 0) * 100)}%`);
-  }
-  if (d.readSec) {
-    metaBits.push(`累计阅读 ${formatDuration(d.readSec)}`);
-  }
-
-  $('#dlgBody').innerHTML = `
-    <h3>${isNew ? '记一本书' : esc(d.title)}</h3>
-    ${metaBits.length ? `<div class="muted" style="margin-bottom:12px">${esc(metaBits.join(' · '))}</div>` : ''}
-    <div class="covrow">
-      <div class="covbox" id="eCovBox" style="${coverStyle(d)}">${
-    d.cover ? `<img src="${esc(d.cover)}" alt="">` : esc((d.title || '封面').slice(0, 6))
-  }</div>
-      <div class="acts">
-        <button class="btn sm" id="eCovPick">${d.cover ? '换封面' : '上传封面'}</button>
-        <button class="btn danger sm" id="eCovDel" ${d.cover ? '' : 'hidden'}>移除</button>
-      </div>
-    </div>
-    <label class="f">书名<input id="eTitle" value="${esc(d.title)}"></label>
-    <label class="f">作者<input id="eAuthor" value="${esc(d.author)}"></label>
-    <div class="two">
-      <label class="f">状态<select id="eStatus">${Object.entries(STATUS)
-        .map(([k, l]) => `<option value="${k}" ${d.status === k ? 'selected' : ''}>${l}</option>`)
-        .join('')}</select></label>
-      <label class="f">标签<input id="eTags" value="${esc(d.tags)}" placeholder="如：小说, 历史"></label>
-    </div>
-    <div class="two">
-      <label class="f">开始日期<input type="date" id="eStart" value="${esc(d.start)}"></label>
-      <label class="f">读完日期<input type="date" id="eFinish" value="${esc(d.finish)}"></label>
-    </div>
-    <div class="f">评分<div class="stars" id="eStars">${[1, 2, 3, 4, 5]
-      .map(i => `<button type="button" data-s="${i}" class="${i <= d.rating ? 'on' : ''}" aria-label="${i}星">★</button>`)
-      .join('')}</div></div>
-    <label class="f">书评 / 总笔记<textarea id="eNotes">${esc(d.notes)}</textarea></label>
-    ${
-      dlgMarks.length
-        ? `<div class="f">摘录与书签（${dlgMarks.length}）<div class="mklist" id="eMkList">${dlgMarks
-            .map(mkRowHtml)
-            .join('')}</div>
-      <div style="margin-top:8px"><button class="btn sm" id="eMkExp">导出 Markdown</button></div></div>`
-        : ''
-    }
-    <div class="acts">
-      ${!isNew ? '<button class="btn danger" id="eDel">删除</button>' : ''}
-      ${!isNew ? `<button class="btn" id="eAttach">${d.hasFile ? '换电子书' : '关联电子书'}</button>` : ''}
-      <button class="btn" id="eCancel">取消</button>
-      ${d.hasFile ? '<button class="btn accent" id="eRead">开始阅读</button>' : ''}
-      <button class="btn primary" id="eSave">保存</button>
-    </div>`;
-
-  let rating = d.rating || 0;
-  $$('#eStars button').forEach(s => {
-    s.onclick = () => {
-      const v = +s.dataset.s;
-      rating = rating === v ? 0 : v;
-      $$('#eStars button').forEach(x => x.classList.toggle('on', +x.dataset.s <= rating));
-    };
-  });
-
-  $('#eStatus').onchange = e => {
-    if (e.target.value === 'done' && !$('#eFinish').value) $('#eFinish').value = today();
-    if (e.target.value === 'reading' && !$('#eStart').value) $('#eStart').value = today();
-  };
-
-  const refreshCover = () => {
-    const box = $('#eCovBox');
-    if (!box) return;
-    box.style.cssText = coverStyle(d);
-    box.innerHTML = d.cover ? `<img src="${esc(d.cover)}" alt="">` : esc((d.title || '封面').slice(0, 6));
-    const del = $('#eCovDel');
-    if (del) del.hidden = !d.cover;
-    const pick = $('#eCovPick');
-    if (pick) pick.textContent = d.cover ? '换封面' : '上传封面';
-  };
-
-  $('#eCovPick').onclick = () => {
-    coverDlg = { d, refresh: refreshCover };
-    $('#coverIn').click();
-  };
-  $('#eCovDel').onclick = () => {
-    d.cover = '';
-    refreshCover();
-    toast('已移除封面，保存后生效');
-  };
-  $('#eTitle').oninput = () => {
-    if (!d.cover) {
-      const box = $('#eCovBox');
-      if (box) box.textContent = ($('#eTitle').value.trim() || '封面').slice(0, 6);
-    }
-  };
-
-  const collect = () =>
-    Object.assign(d, {
-      title: $('#eTitle').value.trim(),
-      author: $('#eAuthor').value.trim(),
-      status: $('#eStatus').value,
-      tags: $('#eTags').value.trim(),
-      start: $('#eStart').value,
-      finish: $('#eFinish').value,
-      rating,
-      notes: $('#eNotes').value,
-      updated: Date.now(),
-    });
-
-  $('#eSave').onclick = async () => {
-    collect();
-    if (!d.title) {
-      toast('请先填写书名');
-      return;
-    }
-    await dbPut('books', d);
-    await loadAll();
-    $('#dlg').close();
-    triggerRender();
-    toast('已保存');
-  };
-
-  $('#eCancel').onclick = () => $('#dlg').close();
-
-  if ($('#eMkExp')) {
-    $('#eMkExp').onclick = () => {
-      if (!dlgMarks.length) return;
-      downloadText(
-        `《${d.title}》摘录.md`,
-        mdForBook(d, dlgMarks.slice().sort((a, b) => a.created - b.created))
-      );
-      toast('已导出 Markdown');
-    };
-  }
-
-  $('#dlgBody')
-    .querySelectorAll('[data-mkdel]')
-    .forEach(btn => {
-      btn.onclick = async () => {
-        const id = btn.dataset.mkdel;
-        try {
-          await dbDel('marks', id);
-        } catch (e) {
-          toast('删除失败');
-          return;
-        }
-        dlgMarks = dlgMarks.filter(m => m.id !== id);
-        bumpMark(d.id, -1);
-        const row = btn.closest('.mk');
-        const host = btn.closest('.mklist');
-        if (row) row.remove();
-        if (host && !host.children.length && host.parentElement) host.parentElement.remove();
-        toast('已删除');
-      };
-    });
-
-  if ($('#eRead')) {
-    $('#eRead').onclick = async () => {
-      collect();
-      if (d.title) await dbPut('books', d);
-      await loadAll();
-      $('#dlg').close();
-      openReader(d.id);
-    };
-  }
-
-  if ($('#eDel')) {
-    $('#eDel').onclick = async () => {
-      const ok = await uiConfirm(
-        `确定要彻底删除《${d.title}》吗？\n电子书正文、笔记、高亮摘录与书签都将一并删除，无法恢复。`,
-        { title: '删除书籍', confirmText: '彻底删除', cancelText: '取消', danger: true }
-      );
-      if (!ok) return;
-      try {
-        const removed = await dbDeleteBookAtomic(d.id);
-        bumpMark(d.id, -removed);
-      } catch (e) {
-        await uiAlert('删除失败：' + (e.message || e), '操作失败');
-        return;
-      }
-      await loadAll();
-      $('#dlg').close();
-      triggerRender();
-      toast('已删除');
-    };
-  }
-
-  if ($('#eAttach')) {
-    $('#eAttach').onclick = () => {
-      collect();
-      attachTarget = d;
-      $('#attachIn').click();
-    };
-  }
-
-  $('#dlg').showModal();
 }
 
 /* ---------- Import Pipeline ---------- */
@@ -569,17 +347,19 @@ export async function importFile(file, existing) {
     const dup = state.books.find(x => (x.title || '').trim() === t && x.id);
     if (dup) {
       const ok = await uiConfirm(
-        `书架上已经有《${t}》了。\n\n选择「覆盖正文」会用新文件替换内容（保留笔记、评分和封面，阅读进度重置）；选择「跳过」则保留原书。`,
+        `书架上已经有《${t}》了。\n\n选择「覆盖正文」会替换文件内容（保留笔记、评分和封面，阅读进度重置）；选择「跳过」则保留原书。`,
         { title: '发现同名书籍', confirmText: '覆盖正文', cancelText: '跳过' }
       );
       if (!ok) return null;
       existing = dup;
     }
   }
+  const words = info.chapters.reduce((s, c) => s + plainLen(c.html), 0);
   const book = existing || {
     id: uid(),
     title: info.title || name,
     author: info.author || '',
+    intro: '',
     status: 'want',
     rating: 0,
     tags: info.tags || '',
@@ -589,6 +369,7 @@ export async function importFile(file, existing) {
     cover: '',
     created: Date.now(),
     readSec: 0,
+    readCount: 0,
   };
   if (existing && !book.author && info.author) book.author = info.author;
   if (existing && !book.tags && info.tags) book.tags = info.tags;
@@ -596,11 +377,13 @@ export async function importFile(file, existing) {
   book.hasFile = true;
   book.fileType = info.type;
   book.chapterCount = info.chapters.length;
+  book.wordCount = words;
   book.pos = { ch: 0, r: 0 };
   book.progress = 0;
   book.updated = Date.now();
   await dbPut('content', { id: book.id, chapters: info.chapters, vols: info.vols || [] });
   await dbPut('books', book);
+  invalidateSearchIndex(book.id);
   return book;
 }
 
@@ -625,11 +408,9 @@ export async function importFiles(files) {
     }
   }
   await loadAll();
-  state.prefs.filter = 'all';
   state.prefs.tag = '';
   savePrefs();
-  state.view = 'shelf';
-  triggerRender();
+  navigate('shelf', { shelfTab: 'all' });
   if (ok) {
     toast(
       ok === 1
@@ -644,9 +425,9 @@ export async function importFiles(files) {
 export function openPaste() {
   $('#dlgBody').innerHTML = `
     <h3>粘贴文本导入</h3>
-    <label class="f">书名（留空则自动取第一行）<input id="pT" placeholder="例如：某本小说或长文"></label>
-    <label class="f">格式<select id="pFmt"><option value="txt">纯文本（按「第X章」自动分章）</option><option value="md">Markdown（支持标题分章与样式）</option></select></label>
-    <label class="f">正文<textarea id="pB" style="min-height:220px" placeholder="把文章或整本书的文字粘贴到这里…"></textarea></label>
+    <label class="f">书名（留空则自动取第一行）<input id="pT" placeholder="例如：某篇长文或小说"></label>
+    <label class="f">格式<select id="pFmt"><option value="txt">纯文本（按「第X章」自动分章）</option><option value="md">Markdown（支持标题分章与语义排版）</option></select></label>
+    <label class="f">正文<textarea id="pB" style="min-height:200px" placeholder="将文章或整本书粘贴到这里…"></textarea></label>
     <div class="acts"><button class="btn" id="pC">取消</button><button class="btn primary" id="pS">导入</button></div>`;
   $('#pC').onclick = () => $('#dlg').close();
   $('#pS').onclick = async () => {
@@ -657,13 +438,17 @@ export function openPaste() {
     }
     const isMd = $('#pFmt').value === 'md';
     let title = $('#pT').value.trim();
-    if (!title) title = (text.split('\n').find(l => l.trim()) || '').replace(/^#+\s*/, '').trim().slice(0, 30) || '粘贴文本';
+    if (!title) {
+      title = (text.split('\n').find(l => l.trim()) || '').replace(/^#+\s*/, '').trim().slice(0, 30) || '粘贴文本';
+    }
     try {
       const parsed = parseTxt(text, isMd);
+      const words = parsed.chapters.reduce((s, c) => s + plainLen(c.html), 0);
       const book = {
         id: uid(),
         title,
         author: '',
+        intro: '',
         status: 'reading',
         rating: 0,
         tags: '',
@@ -673,20 +458,22 @@ export function openPaste() {
         cover: '',
         created: Date.now(),
         updated: Date.now(),
+        lastReadAt: Date.now(),
         hasFile: true,
         fileType: isMd ? 'md' : 'txt',
         chapterCount: parsed.chapters.length,
+        wordCount: words,
         pos: { ch: 0, r: 0 },
         progress: 0,
         readSec: 0,
+        readCount: 0,
       };
       await dbPut('content', { id: book.id, chapters: parsed.chapters, vols: parsed.vols });
       await dbPut('books', book);
+      invalidateSearchIndex(book.id);
       await loadAll();
       $('#dlg').close();
-      state.prefs.filter = 'all';
-      savePrefs();
-      triggerRender();
+      navigate('book', { bookId: book.id });
       toast(`已导入《${book.title}》，${parsed.chapters.length} 章`);
     } catch (err) {
       await uiAlert('导入失败：' + (err.message || err), '导入失败');
@@ -695,27 +482,15 @@ export function openPaste() {
   $('#dlg').showModal();
 }
 
-export async function handleCoverUpload(file) {
-  if (!file || !coverDlg || !$('#eCovBox')) return;
-  try {
-    const url = await imageToCover(file);
-    coverDlg.d.cover = url;
-    coverDlg.refresh();
-    toast('封面已更新，点击「保存」生效');
-  } catch (err) {
-    await uiAlert('这张图片无法使用：' + (err.message || err), '封面处理失败');
-  }
-}
-
 export function initShelfResize() {
   let raf = 0;
   window.addEventListener('resize', () => {
-    if (state.view !== 'shelf' || state.prefs.view === 'list') return;
+    if (state.view !== 'shelf' || state.shelfTab === 'lists' || state.prefs.view === 'list') return;
     if (raf) return;
     raf = requestAnimationFrame(() => {
       raf = 0;
-      if (state.view === 'shelf' && state.prefs.view !== 'list' && calcShelfCols() !== lastCols) {
-        renderList();
+      if (state.view === 'shelf' && state.shelfTab !== 'lists' && state.prefs.view !== 'list' && calcShelfCols() !== lastCols) {
+        renderShelfBody();
       }
     });
   });

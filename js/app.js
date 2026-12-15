@@ -1,22 +1,37 @@
+import {
+  clearAttachTarget, getAttachTarget, handleCoverUpload, renderBookDetail,
+} from './book.js';
 import { openDB } from './db.js';
-import { handleBackupFile, renderData } from './backup.js';
+import { renderHome } from './home.js';
+import { renderListDetail } from './lists.js';
+import { renderNotesCenter } from './notes.js';
 import { BOOK_EXT } from './parser.js';
 import { applyReaderPrefs, initReaderEvents, isReaderOpen } from './reader.js';
+import { initGlobalSearch, openGlobalSearch } from './search.js';
+import { handleBackupFile, renderSettings } from './settings.js';
+import { importFile, importFiles, initShelfResize, renderShelf } from './shelf.js';
 import {
-  clearAttachTarget, getAttachTarget, handleCoverUpload, importFile,
-  importFiles, initShelfResize, renderShelf,
-} from './shelf.js';
-import {
-  $, $$, esc, loadAll, loadGoal, setRenderer, state, syncPrefsFromDB,
-  toast, triggerRender, uiAlert,
+  $, $$, applyAppAppearance, esc, loadAll, loadGoals, navigate, setRenderer,
+  state, syncPrefsFromDB, toast, triggerRender, uiAlert,
 } from './state.js';
 import { renderStats } from './stats.js';
 
+function navHighlightKey() {
+  if (state.view === 'book' || state.view === 'list') return 'shelf';
+  return state.view;
+}
+
 function render() {
-  $$('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === state.view));
-  if (state.view === 'shelf') renderShelf();
+  const activeKey = navHighlightKey();
+  $$('[data-nav]').forEach(b => b.classList.toggle('on', b.dataset.nav === activeKey));
+
+  if (state.view === 'home') renderHome();
+  else if (state.view === 'shelf') renderShelf();
+  else if (state.view === 'book') renderBookDetail();
+  else if (state.view === 'list') renderListDetail();
+  else if (state.view === 'notes') renderNotesCenter();
   else if (state.view === 'stats') renderStats();
-  else renderData();
+  else renderSettings();
 }
 
 setRenderer(render);
@@ -24,34 +39,31 @@ setRenderer(render);
 function showStorageError(err) {
   const isFile = location.protocol === 'file:';
   const msg = esc(err && err.message ? err.message : err);
-  $('#main').innerHTML = `<div class="empty" style="line-height:2">
-    <b style="color:var(--text)">打不开本地存储</b><br>
-    书屋的电子书、阅读进度、摘录与笔记都保存在浏览器的 IndexedDB 数据库里，当前窗口无法访问。<br><br>
+  $('#main').innerHTML = `<div class="card empty-card" style="line-height:2">
+    <b style="color:var(--text);font-size:16px">打不开本地存储</b><br>
+    书屋的电子书、进度、摘录与书单都保存在浏览器的 IndexedDB 数据库中，当前窗口无法访问。<br><br>
     <span class="muted" style="font-size:12px;word-break:break-all">${msg}</span><br><br>
     ${
       isFile
-        ? '你正在直接双击打开本地文件（file:// 协议）。请使用本地静态服务器（如 <code>python -m http.server 8000</code>）或部署到 GitHub Pages 打开。'
+        ? '你正在使用 <code>file://</code> 协议打开。请通过 <code>python -m http.server 8000</code> 或 GitHub Pages 访问。'
         : '请检查是否处于无痕/隐私模式，或浏览器设置里禁用了「Cookie 与网站数据」。'
     }
   </div>`;
 }
 
 function bindGlobalEvents() {
-  // Navigation
-  $$('nav button').forEach(b => {
-    b.onclick = () => {
-      state.view = b.dataset.v;
-      render();
-      window.scrollTo(0, 0);
-    };
+  $$('[data-nav]').forEach(btn => {
+    btn.onclick = () => navigate(btn.dataset.nav);
   });
 
-  // Close main dialog when clicking backdrop
+  $$('[data-open-search]').forEach(btn => {
+    btn.onclick = () => openGlobalSearch();
+  });
+
   $('#dlg').addEventListener('click', e => {
     if (e.target === $('#dlg')) $('#dlg').close();
   });
 
-  // File inputs
   $('#fileIn').onchange = e => {
     const files = Array.from(e.target.files);
     e.target.value = '';
@@ -73,7 +85,7 @@ function bindGlobalEvents() {
     try {
       const b = await importFile(f, target);
       await loadAll();
-      $('#dlg').close();
+      if ($('#dlg').open) $('#dlg').close();
       render();
       toast(`已关联电子书，共 ${b.chapterCount} 章`);
     } catch (err) {
@@ -87,7 +99,7 @@ function bindGlobalEvents() {
     if (f) await handleBackupFile(f);
   };
 
-  // Flicker-free full-screen drag & drop overlay
+  // Flicker-free drag & drop overlay
   const hasFiles = e =>
     e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') >= 0;
   let dragDepth = 0;
@@ -127,6 +139,12 @@ function bindGlobalEvents() {
     }
     importFiles(files);
   });
+
+  try {
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+      if (state.prefs.appTheme === 'auto') applyAppAppearance();
+    });
+  } catch (e) {}
 }
 
 function registerServiceWorker() {
@@ -146,24 +164,15 @@ function registerServiceWorker() {
         const bar = $('#updateBar');
         if (!bar) return;
         bar.classList.add('show');
-        $('#updateReload').onclick = () => {
-          worker.postMessage({ type: 'SKIP_WAITING' });
-        };
-        $('#updateDismiss').onclick = () => {
-          bar.classList.remove('show');
-        };
+        $('#updateReload').onclick = () => worker.postMessage({ type: 'SKIP_WAITING' });
+        $('#updateDismiss').onclick = () => bar.classList.remove('show');
       };
-
-      if (reg.waiting && navigator.serviceWorker.controller) {
-        promptUpdate(reg.waiting);
-      }
+      if (reg.waiting && navigator.serviceWorker.controller) promptUpdate(reg.waiting);
       reg.addEventListener('updatefound', () => {
         const nw = reg.installing;
         if (!nw) return;
         nw.addEventListener('statechange', () => {
-          if (nw.state === 'installed' && navigator.serviceWorker.controller) {
-            promptUpdate(nw);
-          }
+          if (nw.state === 'installed' && navigator.serviceWorker.controller) promptUpdate(nw);
         });
       });
     })
@@ -171,8 +180,10 @@ function registerServiceWorker() {
 }
 
 async function boot() {
+  applyAppAppearance();
   bindGlobalEvents();
   initReaderEvents();
+  initGlobalSearch();
   initShelfResize();
   try {
     await openDB();
@@ -180,9 +191,10 @@ async function boot() {
       navigator.storage.persist().catch(() => {});
     }
     await syncPrefsFromDB();
+    applyAppAppearance();
     applyReaderPrefs();
     await loadAll();
-    await loadGoal();
+    await loadGoals();
     triggerRender();
   } catch (err) {
     showStorageError(err);
