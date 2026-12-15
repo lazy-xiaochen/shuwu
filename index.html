@@ -63,17 +63,17 @@
     </div>
   </aside>
 
+  <!-- Mobile Fixed Top Header (outside scroll container for rock-solid iOS PWA) -->
+  <header class="mob-header">
+    <div class="mob-brand">书屋 <small>Shuwu</small></div>
+    <button class="mob-search-btn" data-open-search aria-label="全局搜索">
+      <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="9" r="5.5"/><path d="M13.5 13.5L17 17" stroke-linecap="round"/></svg>
+      <span>搜索书屋</span>
+    </button>
+  </header>
+
   <!-- Main Workspace -->
   <div class="main-wrap" id="mainWrap">
-    <!-- Mobile Top Header -->
-    <header class="mob-header">
-      <div class="mob-brand">书屋 <small>Shuwu</small></div>
-      <button class="mob-search-btn" data-open-search aria-label="全局搜索">
-        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="9" r="5.5"/><path d="M13.5 13.5L17 17" stroke-linecap="round"/></svg>
-        <span>搜索书屋</span>
-      </button>
-    </header>
-
     <main id="main">
       <div class="empty" id="bootHint">正在推开林间书房的门…</div>
     </main>
