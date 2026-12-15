@@ -329,7 +329,7 @@ main {
     -webkit-overflow-scrolling: touch;
     overscroll-behavior-y: contain;
     overscroll-behavior-x: none;
-    touch-action: pan-y;
+    touch-action: manipulation;
   }
   main { padding-top: 16px; padding-bottom: 28px; }
   .mob-nav {
@@ -494,7 +494,7 @@ main {
   gap: 4px;
   border-bottom: 1px solid var(--line);
   overflow: hidden;
-  touch-action: pan-y;
+  touch-action: manipulation;
 }
 
 .tab-btn {
@@ -1843,9 +1843,6 @@ kbd { display: inline-block; padding: 2px 7px; border-radius: 5px; border: 1px s
   .f select { height: 44px; line-height: 42px; }
   .sheet-input,
   .gs-top input { min-height: 44px; }
-
-  /* Preserve the title's compact visual rhythm while enlarging its hit area. */
-  .cont-title { padding: 11px 0; margin: -11px 0; }
 
   /* Dense heatmap cells cannot be 44px without destroying the chart; enlarge
      them to a practical touch/finger size while keeping the 26-week view. */
