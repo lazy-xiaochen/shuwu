@@ -188,7 +188,7 @@ function initVisualViewportLock() {
 
   const sync = () => {
     raf = 0;
-    // Pinch-zoom is a deliberate user action; only follow keyboard / browser chrome height.
+    // Only follow keyboard / browser chrome height; page zoom is blocked separately.
     if (Math.abs((vv.scale || 1) - 1) > 0.01) return;
     const height = Math.round(vv.height || 0);
     if (height <= 0) return;
@@ -208,9 +208,99 @@ function initVisualViewportLock() {
   sync();
 }
 
+function initZoomGuard() {
+  if (!window.matchMedia('(hover: none) and (pointer: coarse)').matches) return;
+
+  // Leave normal interactive controls alone so quick taps on buttons/inputs still work.
+  const INTERACTIVE = 'button, a, input, textarea, select, label, summary, [contenteditable="true"]';
+  const isInteractive = target => !!(target && target.closest && target.closest(INTERACTIVE));
+
+  let tracking = false;
+  let moved = false;
+  let startAt = 0;
+  let startX = 0;
+  let startY = 0;
+  let lastTapAt = 0;
+  let lastTapX = 0;
+  let lastTapY = 0;
+
+  const resetTap = () => {
+    lastTapAt = 0;
+  };
+
+  document.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1) {
+      tracking = false;
+      resetTap();
+      return;
+    }
+    const t = e.changedTouches[0];
+    tracking = true;
+    moved = false;
+    startAt = Date.now();
+    startX = t.clientX;
+    startY = t.clientY;
+  }, { passive: true });
+
+  document.addEventListener('touchmove', e => {
+    if (!tracking) return;
+    if (e.touches.length !== 1) {
+      moved = true;
+      resetTap();
+      return;
+    }
+    const t = e.touches[0];
+    if (Math.hypot(t.clientX - startX, t.clientY - startY) > 12) {
+      moved = true;
+      resetTap();
+    }
+  }, { passive: true });
+
+  document.addEventListener('touchend', e => {
+    if (!tracking) return;
+    if (e.touches.length !== 0) return;
+    tracking = false;
+    const t = e.changedTouches[0];
+    const now = Date.now();
+    const isTap = t && !moved && now - startAt < 300;
+    if (!isTap) {
+      resetTap();
+      return;
+    }
+    const isDouble = lastTapAt && now - lastTapAt < 350 &&
+      Math.hypot(t.clientX - lastTapX, t.clientY - lastTapY) < 30;
+    if (isDouble && !isInteractive(e.target)) {
+      if (e.cancelable) e.preventDefault();
+      resetTap();
+      return;
+    }
+    lastTapAt = now;
+    lastTapX = t.clientX;
+    lastTapY = t.clientY;
+  }, { passive: false });
+
+  document.addEventListener('touchcancel', () => {
+    tracking = false;
+    resetTap();
+  }, { passive: true });
+
+  // Safari-specific pinch gesture events: second layer of protection alongside CSS.
+  document.addEventListener('gesturestart', e => {
+    if (e.cancelable) e.preventDefault();
+  }, { passive: false });
+  document.addEventListener('gesturechange', e => {
+    if (e.cancelable) e.preventDefault();
+  }, { passive: false });
+
+  document.addEventListener('dblclick', e => {
+    if (!isInteractive(e.target) && e.cancelable) e.preventDefault();
+  }, { passive: false });
+}
+
 async function boot() {
   applyAppAppearance();
   bindGlobalEvents();
+  initZoomGuard();
   initReaderEvents();
   initGlobalSearch();
   initShelfResize();

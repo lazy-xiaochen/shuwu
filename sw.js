@@ -1,4 +1,4 @@
-const CACHE = 'shuwu-v14';
+const CACHE = 'shuwu-v15';
 const FILES = [
   './',
   './index.html',

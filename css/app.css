@@ -4,7 +4,9 @@
    3 Switchable Themes (forest / ink / night) × 3 Densities × Zero Dependencies
    ========================================================================== */
 
-* { box-sizing: border-box; touch-action: manipulation; }
+* { box-sizing: border-box; touch-action: pan-y; }
+input[type="range"],
+#rcontent pre { touch-action: pan-x pan-y; }
 
 :root,
 html[data-theme="forest"] {
@@ -300,7 +302,7 @@ main {
     background: var(--sb-bg);
     color: var(--sb-ink);
     padding: calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 16px) 10px calc(env(safe-area-inset-left) + 16px);
-    touch-action: manipulation;
+    touch-action: pan-y;
     overscroll-behavior: none;
   }
   .mob-brand {
@@ -329,7 +331,7 @@ main {
     -webkit-overflow-scrolling: touch;
     overscroll-behavior-y: contain;
     overscroll-behavior-x: none;
-    touch-action: manipulation;
+    touch-action: pan-y;
   }
   main { padding-top: 16px; padding-bottom: 28px; }
   .mob-nav {
@@ -340,7 +342,7 @@ main {
     background: var(--card);
     border-top: 1px solid var(--line);
     padding: 6px calc(env(safe-area-inset-right) + 4px) calc(env(safe-area-inset-bottom) + 6px) calc(env(safe-area-inset-left) + 4px);
-    touch-action: manipulation;
+    touch-action: pan-y;
     overscroll-behavior: none;
   }
   .mob-nav button {
@@ -494,7 +496,7 @@ main {
   gap: 4px;
   border-bottom: 1px solid var(--line);
   overflow: hidden;
-  touch-action: manipulation;
+  touch-action: pan-y;
 }
 
 .tab-btn {
@@ -1231,7 +1233,7 @@ html[data-theme="night"] mark { background: #6A5320; color: #F5EEDB; }
 @media (max-width: 860px) { .stats-top-grid, .stats-mid-grid { grid-template-columns: minmax(0, 1fr); } }
 
 .hm-panel { min-width: 0; overflow: hidden; }
-.hm-wrap { max-width: 100%; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; touch-action: manipulation; padding-bottom: 4px; }
+.hm-wrap { max-width: 100%; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; touch-action: pan-x pan-y; padding-bottom: 4px; }
 .hm-months { display: grid; grid-template-columns: repeat(26, 15px); padding-left: 20px; font-size: 10px; color: var(--faint); margin-bottom: 4px; width: max-content; }
 .hm-months span { white-space: nowrap; overflow: visible; }
 .hm-body { display: flex; gap: 5px; width: max-content; }
