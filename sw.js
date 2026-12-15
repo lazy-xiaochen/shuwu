@@ -1,8 +1,10 @@
-const CACHE = 'shuwu-v9';
+const CACHE = 'shuwu-v11';
 const FILES = [
   './',
   './index.html',
   './manifest.webmanifest',
+  './icon-32.png',
+  './icon-180.png',
   './icon-192.png',
   './icon-512.png',
   './css/app.css',

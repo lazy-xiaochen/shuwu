@@ -1,6 +1,6 @@
 import { dbAll, getDB, metaGet, metaPut } from './db.js';
 
-export const APP_VER = '2.0.0';
+export const APP_VER = '2.0.2';
 
 export const STATUS = { want: '想读', reading: '在读', done: '读过' };
 

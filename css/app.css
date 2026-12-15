@@ -127,6 +127,17 @@ button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:disabled { opacity: .45; cursor: default; }
 
+/* iOS Safari auto-zooms focused form controls below 16px, which magnifies the
+   fixed app shell and clips the page. Keep form text at 16px on touch devices
+   without changing the denser desktop UI. */
+@media (hover: none) and (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
 /* ==========================================================================
    App Shell: Desktop Sidebar + Mobile Bottom Tab Bar
    ========================================================================== */
@@ -256,12 +267,13 @@ main {
   width: 100%;
   max-width: 1120px;
   margin: 0 auto;
-  padding: var(--pad-main) clamp(14px, 2.6vw, 32px) 52px;
+  padding: var(--pad-main) calc(clamp(14px, 2.6vw, 32px) + env(safe-area-inset-right)) 52px calc(clamp(14px, 2.6vw, 32px) + env(safe-area-inset-left));
 }
 
 .mob-header, .mob-nav { display: none; }
 
-@media (max-width: 859px) {
+/* Mobile shell: narrow viewports plus landscape touch phones whose CSS width exceeds 859px. */
+@media (max-width: 859px), (orientation: landscape) and (max-height: 500px) and (hover: none) and (pointer: coarse) {
   /* Lock outer viewport in iOS Safari PWA so chrome never rubber-bands */
   html, body {
     position: fixed;
@@ -274,9 +286,10 @@ main {
   .app-shell {
     flex-direction: column;
     width: 100%;
-    height: 100%;
+    height: var(--app-vh, 100%);
     min-height: 0;
     overflow: hidden;
+    transform: translateY(var(--app-vt, 0px));
   }
   .sidebar { display: none; }
   .mob-header {
@@ -287,7 +300,7 @@ main {
     z-index: 8;
     background: var(--sb-bg);
     color: var(--sb-ink);
-    padding: calc(env(safe-area-inset-top) + 10px) 16px 10px;
+    padding: calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 16px) 10px calc(env(safe-area-inset-left) + 16px);
     touch-action: manipulation;
     overscroll-behavior: none;
   }
@@ -327,7 +340,7 @@ main {
     z-index: 9;
     background: var(--card);
     border-top: 1px solid var(--line);
-    padding: 6px 4px calc(env(safe-area-inset-bottom) + 6px);
+    padding: 6px calc(env(safe-area-inset-right) + 4px) calc(env(safe-area-inset-bottom) + 6px) calc(env(safe-area-inset-left) + 4px);
     touch-action: manipulation;
     overscroll-behavior: none;
   }
@@ -472,6 +485,8 @@ main {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11' viewBox='0 0 12 12'%3E%3Cpath fill='%237A827B' d='M2.4 4.2 6 7.8l3.6-3.6-.85-.85L6 6.1 3.25 3.35z'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 8px center;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .tab-bar {
@@ -1451,8 +1466,8 @@ dialog::backdrop { background: rgba(18, 24, 20, .48); backdrop-filter: blur(3px)
   transition: transform .22s ease, opacity .22s ease;
 }
 
-#rTop { top: 0; padding: calc(env(safe-area-inset-top) + 6px) 12px 6px; border-bottom: 1px solid var(--rline); }
-#rBottom { bottom: 0; padding: 6px 12px calc(env(safe-area-inset-bottom) + 6px); border-top: 1px solid var(--rline); }
+#rTop { top: 0; padding: calc(env(safe-area-inset-top) + 6px) calc(env(safe-area-inset-right) + 12px) 6px calc(env(safe-area-inset-left) + 12px); border-bottom: 1px solid var(--rline); }
+#rBottom { bottom: 0; padding: 6px calc(env(safe-area-inset-right) + 12px) calc(env(safe-area-inset-bottom) + 6px) calc(env(safe-area-inset-left) + 12px); border-top: 1px solid var(--rline); }
 #reader.bars-hide #rTop { transform: translateY(-104%); opacity: 0; pointer-events: none; }
 #reader.bars-hide #rBottom { transform: translateY(104%); opacity: 0; pointer-events: none; }
 
@@ -1476,7 +1491,9 @@ dialog::backdrop { background: rgba(18, 24, 20, .48); backdrop-filter: blur(3px)
 .rbot-meta { font-size: 11px; color: var(--rfaint); white-space: nowrap; }
 
 .desk-only { display: inline-block; }
-@media (max-width: 859px) { .desk-only { display: none; } }
+@media (max-width: 859px), (orientation: landscape) and (max-height: 500px) and (hover: none) and (pointer: coarse) {
+  .desk-only { display: none; }
+}
 
 /* Desktop Docked Sidebars */
 .r-side {
@@ -1535,6 +1552,8 @@ dialog::backdrop { background: rgba(18, 24, 20, .48); backdrop-filter: blur(3px)
   right: 0;
   top: var(--rtop);
   bottom: var(--rbot);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
   overflow-y: auto;
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
@@ -1708,3 +1727,180 @@ kbd { display: inline-block; padding: 2px 7px; border-radius: 5px; border: 1px s
 
 #toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 24px); transform: translateX(-50%); background: var(--sb-bg); color: var(--sb-ink); padding: 8px 18px; border-radius: 999px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 55; max-width: 90vw; text-align: center; box-shadow: var(--shadow-lg); }
 #toast.show { opacity: 1; }
+
+/* ---------- Touch-friendly targets (minimum 44px on touch devices) ---------- */
+@media (hover: none) and (pointer: coarse) {
+  .btn,
+  .btn.sm,
+  .btn-ghost,
+  .tab-btn,
+  .seg button,
+  .chip,
+  .soft-tag,
+  .mob-search-btn,
+  .mob-nav button,
+  .rbar button,
+  .rs-close,
+  .rs-act,
+  .srow button,
+  .sheet .item,
+  .sr-item,
+  .gs-item,
+  .chk-row,
+  .rbg-pill,
+  .nc-tag-item,
+  .bd-toc-item,
+  .recent,
+  .rnav button,
+  .bd-stars button,
+  .stars button,
+  .mk .q button {
+    min-height: 44px;
+  }
+
+  .btn,
+  .btn.sm,
+  .btn-ghost,
+  .mob-search-btn,
+  .rbar button,
+  .rs-close,
+  .rs-act,
+  .srow button,
+  .bd-stars button,
+  .stars button,
+  .mk .q button {
+    min-width: 44px;
+  }
+
+  .link-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 8px;
+    border-radius: 6px;
+  }
+
+  .soft-tag {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 12px;
+  }
+
+  .mob-search-btn { padding: 8px 14px; }
+
+  .stars button,
+  .bd-stars button {
+    display: inline-grid;
+    place-items: center;
+    padding: 0;
+  }
+  .bd-stars { flex-wrap: wrap; }
+
+  .seg button { padding: 8px 12px; }
+  .chip { padding: 8px 14px; }
+
+  .sheet .item,
+  .rs-item,
+  .nc-tag-item,
+  .bd-toc-item,
+  .recent,
+  .chk-row {
+    display: flex;
+    align-items: center;
+  }
+
+  .rs-close {
+    display: inline-grid;
+    place-items: center;
+    padding: 0;
+  }
+
+  .srow button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 12px;
+  }
+  .srow .sw { width: 44px; height: 44px; }
+  .note-colors button { width: 44px; height: 44px; }
+
+  .mk .q button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 8px;
+  }
+
+  .ptrack { height: 44px; }
+  .srow input[type="range"],
+  .fs-slider input[type="range"] { height: 44px; }
+
+  .search { height: 44px; }
+  .sel { height: 44px; }
+  .f input,
+  .f select { height: 44px; line-height: 42px; }
+  .sheet-input,
+  .gs-top input { min-height: 44px; }
+
+  /* Preserve the title's compact visual rhythm while enlarging its hit area. */
+  .cont-title { padding: 11px 0; margin: -11px 0; }
+
+  /* Dense heatmap cells cannot be 44px without destroying the chart; enlarge
+     them to a practical touch/finger size while keeping the 26-week view. */
+  .hm-cell { width: 24px; height: 24px; border-radius: 4px; }
+  .hm-grid { grid-template-rows: repeat(7, 24px); gap: 4px; }
+  .hm-weekdays { grid-template-rows: repeat(7, 24px); line-height: 24px; gap: 4px; }
+  .hm-months { grid-template-columns: repeat(26, 28px); }
+
+  #selBar { gap: 3px; padding: 6px 8px; }
+  #selBar .cdot {
+    width: 44px;
+    height: 44px;
+    padding: 9px;
+    border: 0;
+    background-clip: content-box !important;
+  }
+  #selBar .sact {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 4px;
+  }
+}
+
+@media (max-width: 859px), (orientation: landscape) and (max-height: 500px) and (hover: none) and (pointer: coarse) {
+  #toast { bottom: calc(env(safe-area-inset-bottom) + 76px); }
+}
+
+/* Keyboard-aware visual viewport (CSS vars are updated in app.js on touch devices). */
+@media (hover: none) and (pointer: coarse) {
+  #reader {
+    top: var(--app-vt, 0px);
+    bottom: auto;
+    height: var(--app-vh, 100%);
+  }
+  .sheet { max-height: calc(var(--app-vh, 100vh) * 0.78); }
+  .mkl { max-height: calc(var(--app-vh, 100vh) * 0.52); }
+}
+@media (max-width: 859px), (orientation: landscape) and (max-height: 500px) and (hover: none) and (pointer: coarse) {
+  #dlg {
+    top: calc(var(--app-vt, 0px) + var(--app-vh, 100vh));
+    bottom: auto;
+    margin: 0 auto;
+    max-height: calc(var(--app-vh, 100vh) * 0.9);
+    transform: translateY(-100%);
+  }
+  #dlg .dlg { max-height: calc(var(--app-vh, 100vh) * 0.86); }
+  #searchDlg {
+    top: calc(var(--app-vt, 0px) + 8vh);
+    bottom: auto;
+    margin: 0 auto;
+    max-height: calc(var(--app-vh, 100vh) * 0.9);
+  }
+  #searchDlg .gs-wrap { max-height: calc(var(--app-vh, 100vh) * 0.76); }
+}

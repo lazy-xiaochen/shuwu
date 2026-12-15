@@ -11,8 +11,9 @@
 <meta name="apple-mobile-web-app-title" content="书屋">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="icon-192.png">
-<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
+<link rel="icon" type="image/png" sizes="32x32" href="icon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
@@ -260,7 +261,7 @@
 if (location.protocol === 'file:') {
   document.getElementById('bootHint').innerHTML =
     '<b style="color:var(--text)">请通过本地静态服务器或线上网址打开</b><br>' +
-    '书屋 v2.0 使用原生 ES Modules 与 Web Worker，浏览器限制 <code>file://</code> 协议加载模块。<br><br>' +
+    '书屋 v2.0.2 使用原生 ES Modules 与 Web Worker，浏览器限制 <code>file://</code> 协议加载模块。<br><br>' +
     '在当前目录运行 <code>python -m http.server 8000</code> 或 <code>npx serve .</code>，再访问 <b>http://localhost:8000</b>。';
 }
 </script>

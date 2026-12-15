@@ -316,6 +316,23 @@ function clearPaged() {
   c.classList.remove('pg');
 }
 
+function safeAreaInsets() {
+  const probe = document.createElement('div');
+  probe.style.cssText =
+    'position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;' +
+    'padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+  document.body.appendChild(probe);
+  const cs = getComputedStyle(probe);
+  const insets = {
+    top: parseFloat(cs.paddingTop) || 0,
+    right: parseFloat(cs.paddingRight) || 0,
+    bottom: parseFloat(cs.paddingBottom) || 0,
+    left: parseFloat(cs.paddingLeft) || 0,
+  };
+  probe.remove();
+  return insets;
+}
+
 function layoutPaged() {
   if (!R) return;
   const rd = $('#reader');
@@ -334,10 +351,11 @@ function layoutPaged() {
   rd.classList.toggle('spread', useSpread);
 
   const PADX = Math.round(Math.max(16, Math.min(54, VW * (+state.prefs.pad || 0.065))));
-  sc.style.paddingLeft = PADX + 'px';
-  sc.style.paddingRight = PADX + 'px';
+  const safe = safeAreaInsets();
+  sc.style.paddingLeft = PADX + safe.left + 'px';
+  sc.style.paddingRight = PADX + safe.right + 'px';
 
-  const innerVW = Math.max(120, VW - PADX * 2);
+  const innerVW = Math.max(120, VW - PADX * 2 - safe.left - safe.right);
   const padT = 14;
   const padB = 18;
 
@@ -945,15 +963,18 @@ function updateSelBtn() {
     offset: pos ? pos.offset : -1,
     length: pos ? pos.length : txt.length,
   };
+  bar.classList.add('show');
   const vw = window.innerWidth;
   const vh = window.innerHeight;
+  const bw = bar.offsetWidth || 240;
+  const bh = bar.offsetHeight || 44;
+  const half = Math.min(vw / 2, bw / 2 + 4);
   let x = rect.left + rect.width / 2;
-  x = Math.min(vw - 120, Math.max(120, x));
+  x = Math.min(vw - half, Math.max(half, x));
   let y = rect.bottom + 10;
-  if (y > vh - 120) y = Math.max(70, rect.top - 48);
+  if (y + bh > vh - 8) y = Math.max(8, rect.top - bh - 10);
   bar.style.left = x + 'px';
   bar.style.top = y + 'px';
-  bar.classList.add('show');
 }
 
 async function createHighlight(color = 'amber', openNoteAfter = false) {
