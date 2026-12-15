@@ -4,7 +4,7 @@
    3 Switchable Themes (forest / ink / night) × 3 Densities × Zero Dependencies
    ========================================================================== */
 
-* { box-sizing: border-box; }
+* { box-sizing: border-box; touch-action: manipulation; }
 
 :root,
 html[data-theme="forest"] {
@@ -1231,7 +1231,7 @@ html[data-theme="night"] mark { background: #6A5320; color: #F5EEDB; }
 @media (max-width: 860px) { .stats-top-grid, .stats-mid-grid { grid-template-columns: minmax(0, 1fr); } }
 
 .hm-panel { min-width: 0; overflow: hidden; }
-.hm-wrap { max-width: 100%; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; touch-action: pan-x pan-y; padding-bottom: 4px; }
+.hm-wrap { max-width: 100%; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; touch-action: manipulation; padding-bottom: 4px; }
 .hm-months { display: grid; grid-template-columns: repeat(26, 15px); padding-left: 20px; font-size: 10px; color: var(--faint); margin-bottom: 4px; width: max-content; }
 .hm-months span { white-space: nowrap; overflow: visible; }
 .hm-body { display: flex; gap: 5px; width: max-content; }
