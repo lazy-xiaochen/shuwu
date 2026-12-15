@@ -289,7 +289,6 @@ main {
     height: var(--app-vh, 100%);
     min-height: 0;
     overflow: hidden;
-    transform: translateY(var(--app-vt, 0px));
   }
   .sidebar { display: none; }
   .mob-header {
@@ -1880,7 +1879,6 @@ kbd { display: inline-block; padding: 2px 7px; border-radius: 5px; border: 1px s
 /* Keyboard-aware visual viewport (CSS vars are updated in app.js on touch devices). */
 @media (hover: none) and (pointer: coarse) {
   #reader {
-    top: var(--app-vt, 0px);
     bottom: auto;
     height: var(--app-vh, 100%);
   }
@@ -1889,7 +1887,7 @@ kbd { display: inline-block; padding: 2px 7px; border-radius: 5px; border: 1px s
 }
 @media (max-width: 859px), (orientation: landscape) and (max-height: 500px) and (hover: none) and (pointer: coarse) {
   #dlg {
-    top: calc(var(--app-vt, 0px) + var(--app-vh, 100vh));
+    top: var(--app-vh, 100vh);
     bottom: auto;
     margin: 0 auto;
     max-height: calc(var(--app-vh, 100vh) * 0.9);
@@ -1897,7 +1895,7 @@ kbd { display: inline-block; padding: 2px 7px; border-radius: 5px; border: 1px s
   }
   #dlg .dlg { max-height: calc(var(--app-vh, 100vh) * 0.86); }
   #searchDlg {
-    top: calc(var(--app-vt, 0px) + 8vh);
+    top: 8vh;
     bottom: auto;
     margin: 0 auto;
     max-height: calc(var(--app-vh, 100vh) * 0.9);

@@ -188,16 +188,14 @@ function initVisualViewportLock() {
 
   const sync = () => {
     raf = 0;
-    // Pinch-zoom is a deliberate user action; only account for keyboard/viewport pans.
+    // Pinch-zoom is a deliberate user action; only follow keyboard / browser chrome height.
     if (Math.abs((vv.scale || 1) - 1) > 0.01) return;
     const height = Math.round(vv.height || 0);
-    const top = Math.round(vv.offsetTop || 0);
     if (height <= 0) return;
-    const key = height + ':' + top;
+    const key = String(height);
     if (key === lastKey) return;
     lastKey = key;
     root.style.setProperty('--app-vh', height + 'px');
-    root.style.setProperty('--app-vt', top + 'px');
     // Reader layout (paged mode) and shelf column counts listen for resize.
     window.dispatchEvent(new Event('resize'));
   };
@@ -206,7 +204,6 @@ function initVisualViewportLock() {
   };
 
   vv.addEventListener('resize', schedule);
-  vv.addEventListener('scroll', schedule);
   window.addEventListener('orientationchange', schedule);
   sync();
 }
