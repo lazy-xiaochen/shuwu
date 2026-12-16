@@ -286,6 +286,7 @@ export const state = {
   goal: 12,
   dailyGoalMin: 30,
   dailyQuoteOffset: 0,
+  hasSampleSeed: false,
   prefs: {
     appTheme: 'forest', // 'forest' | 'ink' | 'night' | 'auto'
     density: 'normal',  // 'cozy' | 'normal' | 'compact'
@@ -385,6 +386,11 @@ export async function loadGoals() {
     state.dailyGoalMin = dg !== undefined ? Math.max(5, Number(dg) || 30) : 30;
   } catch (e) {
     state.dailyGoalMin = 30;
+  }
+  try {
+    state.hasSampleSeed = Boolean(await metaGet('sampleSeed'));
+  } catch (e) {
+    state.hasSampleSeed = false;
   }
 }
 

@@ -1,12 +1,13 @@
 import { dbAll, dbGet, tx } from './db.js';
 import { sanitizeChapterHtml } from './parser.js';
 import { applyReaderPrefs } from './reader.js';
+import { clearSampleData, hasSampleData } from './sample.js';
 import { invalidateSearchIndex } from './search.js';
 import { loadSampleBookAndOpen } from './shelf.js';
 import {
   $, $$, APP_VER, applyAppAppearance, downloadText, loadAll, loadGoals,
   safeColor, safeImageUrl, safeStatus, savePrefs, state, today, toast,
-  triggerRender, uiAlert, uid,
+  triggerRender, uiAlert, uiConfirm, uid,
 } from './state.js';
 
 const SAFE_ID_RE = /^[a-zA-Z0-9._:-]{1,96}$/;
@@ -18,11 +19,26 @@ const resolveSafeRef = (idMap, v) => {
   return SAFE_ID_RE.test(v) ? v : '';
 };
 
+async function handleClearSampleData() {
+  const ok = await uiConfirm(
+    '将移除内置示例书、示例摘录、示例独立笔记、空示例书单，以及示例数据产生的模拟阅读时长。\n\n你自己导入的书籍、笔记、书单和真实阅读时长都会完整保留。',
+    { title: '清除示例数据', confirmText: '确认清除', danger: true }
+  );
+  if (!ok) return;
+  await clearSampleData();
+  state.hasSampleSeed = false;
+  invalidateSearchIndex();
+  await loadAll();
+  triggerRender();
+  toast('已清除示例数据与模拟阅读时长');
+}
+
 export function renderSettings() {
   const tab = state.settingsTab || 'look';
   const p = state.prefs;
   const sw = location.protocol.startsWith('http') && 'serviceWorker' in navigator;
   const days = (state.sessions || []).filter(s => (s.seconds || 0) > 0).length;
+  const sampleExists = hasSampleData();
 
   $('#main').innerHTML = `
     <div class="page-head">
@@ -131,6 +147,11 @@ export function renderSettings() {
                   <button class="btn" id="expMeta" style="flex:1">只导出书单与笔记</button>
                   <button class="btn" id="impB" style="flex:1">从 JSON 备份恢复</button>
                 </div>
+                ${
+                  sampleExists
+                    ? '<button class="btn danger" id="clearSampleDataBtn">一键清除示例数据（含示例读书时长）</button>'
+                    : ''
+                }
               </div>
               <p class="muted" style="margin-top:12px;font-size:11.5px">恢复时按 ID 与标准化书名智能合并（自动去重并保留最新进度与阅读时长），完全兼容旧版 v1.x / v2.0 备份。</p>
             </section>
@@ -152,6 +173,11 @@ export function renderSettings() {
             </div>
             <div class="acts" style="justify-content:flex-start">
               <button class="btn sm" id="loadSampleBtn">放入内置示例书与示范书单</button>
+              ${
+                sampleExists
+                  ? '<button class="btn danger sm" id="clearSampleAboutBtn">一键清除示例数据</button>'
+                  : ''
+              }
             </div>
           </section>`
         : ''
@@ -229,6 +255,12 @@ export function renderSettings() {
 
   if ($('#loadSampleBtn')) {
     $('#loadSampleBtn').onclick = () => loadSampleBookAndOpen(false);
+  }
+  if ($('#clearSampleDataBtn')) {
+    $('#clearSampleDataBtn').onclick = handleClearSampleData;
+  }
+  if ($('#clearSampleAboutBtn')) {
+    $('#clearSampleAboutBtn').onclick = handleClearSampleData;
   }
 }
 

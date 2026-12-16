@@ -325,12 +325,13 @@ export async function loadSampleBookAndOpen(openNow = false) {
     return existing;
   }
   const bk = await installSampleBook();
+  state.hasSampleSeed = true;
   invalidateSearchIndex();
   await loadAll();
   state.prefs.tag = '';
   savePrefs();
   triggerRender();
-  toast('已载入示例书、书单、高亮回忆与随笔');
+  toast('已载入示例书屋（随时可在「设置」一键清除）');
   if (openNow) openReader(bk.id);
   return bk;
 }

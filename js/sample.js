@@ -1,5 +1,5 @@
-import { dbPut } from './db.js';
-import { daysAgo, plainLen, today, uid } from './state.js';
+import { dbAll, dbPut, dbRecordReading, metaGet, metaPut, tx } from './db.js';
+import { daysAgo, plainLen, state, today, uid } from './state.js';
 
 /**
  * Curated interactive demo kit for first-time visitors & GitHub Pages showcase.
@@ -8,10 +8,36 @@ import { daysAgo, plainLen, today, uid } from './state.js';
  *  - 2 custom booklists (古典文学 / 创作素材)
  *  - 3 persistent highlights with notes (including 1-year-ago & 105-day-ago memories!)
  *  - 1 standalone literary writing note
- *  - Recent reading sessions so Today's Ring, Weekly Overview & 180-Day Heatmap come alive!
+ *  - Recent reading sessions (losslessly accumulated, cleanly removable via clearSampleData)
  */
 
 export const SAMPLE_TITLE = '书屋漫游指南 · 经典短章选';
+const SAMPLE_BOOK2_TITLE = '山间漫记 · 随笔集';
+const SAMPLE_NOTE_TITLE = '关于“流动与月光”的写作意象整理';
+const SAMPLE_LIST_DESCS = new Set([
+  '诗词、古文与传世经典，常读常新。',
+  '词句考究、意象丰沛、值得反复重读的案头作品。',
+]);
+const LEGACY_SAMPLE_SECS_B1 = new Set([1260, 1800, 960, 2100, 2400]);
+const LEGACY_SAMPLE_SECS_B2 = new Set([1500, 1200, 900, 1920]);
+
+export function isSampleBook(b) {
+  if (!b) return false;
+  return Boolean(
+    b.isSample ||
+      b.title === SAMPLE_TITLE ||
+      (b.title === SAMPLE_BOOK2_TITLE && b.author === '清溪居士')
+  );
+}
+
+export function hasSampleData() {
+  return Boolean(
+    state.hasSampleSeed ||
+      (state.books || []).some(isSampleBook) ||
+      (state.lists || []).some(l => l && l.isSample) ||
+      (state.notes || []).some(n => n && (n.isSample || n.title === SAMPLE_NOTE_TITLE))
+  );
+}
 
 const BOOK1_VOLS = ['卷一 · 林间书房导览', '卷二 · 经典短章试读'];
 const BOOK1_CHAPTERS = [
@@ -156,6 +182,7 @@ export async function installSampleBook() {
     text: q1,
     note: '试试点击正文中的高亮句子，可以随时修改想法或切换荧光色。',
     created: now - 3600000 * 5,
+    isSample: true,
   });
 
   await dbPut('marks', {
@@ -171,6 +198,7 @@ export async function installSampleBook() {
     text: q2,
     note: '东坡写景入理，清风明月取之无禁，常读常新。',
     created: hundredDaysAgo.getTime(),
+    isSample: true,
   });
 
   await dbPut('marks', {
@@ -186,43 +214,68 @@ export async function installSampleBook() {
     text: q3,
     note: '很好的意象：流动本身就是意义，不必执着于终点。',
     created: oneYearAgo.getTime(),
+    isSample: true,
   });
 
   // Standalone literary note (for Notes Center)
+  const noteId1 = uid();
   await dbPut('notes', {
-    id: uid(),
-    title: '关于“流动与月光”的写作意象整理',
+    id: noteId1,
+    title: SAMPLE_NOTE_TITLE,
     body: '朱自清写月光“如流水一般，静静地泻在叶子和花上”，苏轼写“逝者如斯，而未尝往也”，一静一动之间，都在借水与月安放人的情绪。下次写散文时，可以尝试把光影写成有重量、会流动的液体。',
     tags: '灵感, 写作, 意象',
     bookId: id1,
     created: now - 86400000 * 2,
     updated: now - 86400000 * 2,
+    isSample: true,
   });
 
-  // 2 Curated Custom Booklists
-  await dbPut('lists', {
-    id: uid(),
-    name: '古典文学',
-    desc: '诗词、古文与传世经典，常读常新。',
-    accent: 'forest',
-    cover: '',
-    bookIds: [id1],
-    created: daysAgo(10).getTime(),
-    updated: now - 86400000,
-  });
+  // 2 Curated Custom Booklists (reuse existing same-name list if user already created one)
+  const existingLists = await dbAll('lists').catch(() => []);
+  const listByName = new Map(existingLists.map(l => [(l.name || '').trim().toLowerCase(), l]));
+  const seededListIds = [];
 
-  await dbPut('lists', {
-    id: uid(),
-    name: '创作素材',
-    desc: '词句考究、意象丰沛、值得反复重读的案头作品。',
-    accent: 'ochre',
-    cover: '',
-    bookIds: [id1, id2],
-    created: daysAgo(8).getTime(),
-    updated: now,
-  });
+  const ensureSampleList = async (name, desc, accent, bookIds, createdTs, updatedTs) => {
+    const match = listByName.get(name.toLowerCase());
+    if (match) {
+      match.bookIds = Array.from(new Set([...(match.bookIds || []), ...bookIds]));
+      match.updated = Math.max(match.updated || 0, updatedTs);
+      await dbPut('lists', match);
+      return;
+    }
+    const lid = uid();
+    seededListIds.push(lid);
+    await dbPut('lists', {
+      id: lid,
+      name,
+      desc,
+      accent,
+      cover: '',
+      bookIds,
+      created: createdTs,
+      updated: updatedTs,
+      isSample: true,
+    });
+  };
 
-  // Reading sessions across recent days + 1 year ago today (for Heatmap, Today Ring & Memories)
+  await ensureSampleList(
+    '古典文学',
+    '诗词、古文与传世经典，常读常新。',
+    'forest',
+    [id1],
+    daysAgo(10).getTime(),
+    now - 86400000
+  );
+  await ensureSampleList(
+    '创作素材',
+    '词句考究、意象丰沛、值得反复重读的案头作品。',
+    'ochre',
+    [id1, id2],
+    daysAgo(8).getTime(),
+    now
+  );
+
+  // Reading sessions across recent days + 1 year ago today (accumulated losslessly, never overwriting real time)
   const sessionSamples = [
     [0, 1260, id1],
     [1, 1800, id1],
@@ -236,13 +289,144 @@ export async function installSampleBook() {
   ];
   for (const [ago, sec, bid] of sessionSamples) {
     const key = today(daysAgo(ago));
-    await dbPut('sessions', { date: key, seconds: sec, books: { [bid]: sec } });
+    await dbRecordReading(key, bid, sec);
   }
-  await dbPut('sessions', {
-    date: today(oneYearAgo),
-    seconds: 1920,
-    books: { [id2]: 1920 },
+  await dbRecordReading(today(oneYearAgo), id2, 1920);
+
+  await metaPut('sampleSeed', {
+    bookIds: [id1, id2],
+    listIds: seededListIds,
+    noteIds: [noteId1],
+    created: now,
   });
 
   return book1;
+}
+
+/**
+ * Atomically removes all sample books, sample marks, sample notes, empty sample lists,
+ * and ONLY the reading session seconds attributed to sample books — preserving 100%
+ * of the user's own real books, lists, notes, and reading durations.
+ * Also handles legacy sample kits installed before sampleSeed tracking existed.
+ */
+export async function clearSampleData() {
+  const [books, marks, lists, notes, sessions, seed] = await Promise.all([
+    dbAll('books').catch(() => []),
+    dbAll('marks').catch(() => []),
+    dbAll('lists').catch(() => []),
+    dbAll('notes').catch(() => []),
+    dbAll('sessions').catch(() => []),
+    metaGet('sampleSeed').catch(() => null),
+  ]);
+
+  const sampleBookIds = new Set(Array.isArray(seed?.bookIds) ? seed.bookIds : []);
+  const realBookIds = new Set();
+  for (const b of books) {
+    if (isSampleBook(b)) sampleBookIds.add(b.id);
+    else if (b && b.id) realBookIds.add(b.id);
+  }
+
+  const sampleNoteIds = new Set(Array.isArray(seed?.noteIds) ? seed.noteIds : []);
+  for (const n of notes) {
+    if (!n) continue;
+    if (n.isSample || n.title === SAMPLE_NOTE_TITLE) {
+      sampleNoteIds.add(n.id);
+      if (n.bookId && !realBookIds.has(n.bookId)) sampleBookIds.add(n.bookId);
+    }
+  }
+
+  // Detect legacy orphan sample bookIds in sessions (in case user deleted sample books manually earlier)
+  if (!seed) {
+    const orphanCounts = new Map();
+    for (const s of sessions) {
+      for (const [bid, sec] of Object.entries(s?.books || {})) {
+        if (realBookIds.has(bid) || sampleBookIds.has(bid)) continue;
+        const v = Number(sec) || 0;
+        if (LEGACY_SAMPLE_SECS_B1.has(v) || LEGACY_SAMPLE_SECS_B2.has(v)) {
+          orphanCounts.set(bid, (orphanCounts.get(bid) || 0) + 1);
+        }
+      }
+    }
+    for (const [bid, hits] of orphanCounts) {
+      if (hits >= 3) sampleBookIds.add(bid);
+    }
+  }
+
+  const sampleMarkIds = new Set();
+  for (const m of marks) {
+    if (!m) continue;
+    if (m.isSample || sampleBookIds.has(m.bookId)) sampleMarkIds.add(m.id);
+  }
+
+  const seededListIds = new Set(Array.isArray(seed?.listIds) ? seed.listIds : []);
+  const listsToDelete = [];
+  const listsToUpdate = [];
+  for (const l of lists) {
+    if (!l || !l.id) continue;
+    const orig = Array.isArray(l.bookIds) ? l.bookIds : [];
+    const remaining = orig.filter(bid => !sampleBookIds.has(bid));
+    const isSampleList =
+      Boolean(l.isSample) ||
+      seededListIds.has(l.id) ||
+      ((l.name === '古典文学' || l.name === '创作素材') &&
+        SAMPLE_LIST_DESCS.has((l.desc || '').trim()) &&
+        remaining.length === 0);
+
+    if (isSampleList && remaining.length === 0) {
+      listsToDelete.push(l.id);
+    } else if (remaining.length !== orig.length) {
+      listsToUpdate.push({ ...l, bookIds: remaining, updated: Date.now() });
+    }
+  }
+
+  const sessionsToDelete = [];
+  const sessionsToUpdate = [];
+  let removedSessions = 0;
+  for (const s of sessions) {
+    if (!s || !s.date) continue;
+    let removedSec = 0;
+    const booksMap = { ...(s.books || {}) };
+    for (const bid of sampleBookIds) {
+      if (Object.prototype.hasOwnProperty.call(booksMap, bid)) {
+        removedSec += Number(booksMap[bid]) || 0;
+        delete booksMap[bid];
+      }
+    }
+    if (removedSec > 0) {
+      removedSessions++;
+      const sumRemaining = Object.values(booksMap).reduce((a, b) => a + (Number(b) || 0), 0);
+      const nextSec = Math.max(sumRemaining, (Number(s.seconds) || 0) - removedSec);
+      if (nextSec <= 0 && Object.keys(booksMap).length === 0) {
+        sessionsToDelete.push(s.date);
+      } else {
+        sessionsToUpdate.push({ date: s.date, seconds: nextSec, books: booksMap });
+      }
+    }
+  }
+
+  await tx(
+    ['books', 'content', 'marks', 'lists', 'notes', 'sessions', 'meta'],
+    'readwrite',
+    ([booksSt, contentSt, marksSt, listsSt, notesSt, sessionsSt, metaSt]) => {
+      for (const bid of sampleBookIds) {
+        booksSt.delete(bid);
+        contentSt.delete(bid);
+      }
+      for (const mid of sampleMarkIds) marksSt.delete(mid);
+      for (const nid of sampleNoteIds) notesSt.delete(nid);
+      for (const lid of listsToDelete) listsSt.delete(lid);
+      for (const l of listsToUpdate) listsSt.put(l);
+      for (const d of sessionsToDelete) sessionsSt.delete(d);
+      for (const s of sessionsToUpdate) sessionsSt.put(s);
+      metaSt.delete('sampleSeed');
+    }
+  );
+
+  return {
+    books: sampleBookIds.size,
+    marks: sampleMarkIds.size,
+    notes: sampleNoteIds.size,
+    lists: listsToDelete.length,
+    sessions: removedSessions,
+  };
 }
