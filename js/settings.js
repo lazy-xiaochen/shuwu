@@ -6,8 +6,17 @@ import { loadSampleBookAndOpen } from './shelf.js';
 import {
   $, $$, APP_VER, applyAppAppearance, downloadText, loadAll, loadGoals,
   safeColor, safeImageUrl, safeStatus, savePrefs, state, today, toast,
-  triggerRender, uiAlert,
+  triggerRender, uiAlert, uid,
 } from './state.js';
+
+const SAFE_ID_RE = /^[a-zA-Z0-9._:-]{1,96}$/;
+const SAFE_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const safeId = v => (typeof v === 'string' && SAFE_ID_RE.test(v) ? v : uid());
+const resolveSafeRef = (idMap, v) => {
+  if (typeof v !== 'string' || !v) return '';
+  if (idMap.has(v)) return idMap.get(v);
+  return SAFE_ID_RE.test(v) ? v : '';
+};
 
 export function renderSettings() {
   const tab = state.settingsTab || 'look';
@@ -286,7 +295,7 @@ export async function importBackup(file) {
     if (!raw || !raw.id) continue;
     const titleKey = (raw.title || '').trim().toLowerCase();
     const match = byId.get(raw.id) || (titleKey ? byTitle.get(titleKey) : null);
-    const targetId = match ? match.id : raw.id;
+    const targetId = match ? match.id : safeId(raw.id);
     idMap.set(raw.id, targetId);
 
     const hasIncomingContent = incomingContentIds.has(raw.id);
@@ -333,7 +342,8 @@ export async function importBackup(file) {
   const contentToPut = [];
   for (const c of data.content || []) {
     if (!c || !c.id) continue;
-    const mappedId = idMap.get(c.id) || c.id;
+    const mappedId = resolveSafeRef(idMap, c.id);
+    if (!mappedId) continue;
     const safeChapters = Array.isArray(c.chapters)
       ? c.chapters.map(ch => ({
           title: String(ch?.title || '').slice(0, 80),
@@ -348,9 +358,11 @@ export async function importBackup(file) {
   const marksToPut = [];
   for (const m of data.marks || []) {
     if (!m || !m.id) continue;
-    const mappedBookId = idMap.get(m.bookId) || m.bookId;
+    const mappedBookId = resolveSafeRef(idMap, m.bookId);
+    if (!mappedBookId) continue;
     marksToPut.push({
       ...m,
+      id: safeId(m.id),
       bookId: mappedBookId,
       type: m.type === 'bm' ? 'bm' : 'ex',
       color: safeColor(m.color),
@@ -367,8 +379,8 @@ export async function importBackup(file) {
       mergedListMap.get(l.id) ||
       listById.get(l.id) ||
       (nameKey ? listByName.get(nameKey) : null);
-    const targetId = match ? match.id : l.id;
-    const mappedIncoming = (l.bookIds || []).map(bid => idMap.get(bid) || bid);
+    const targetId = match ? match.id : safeId(l.id);
+    const mappedIncoming = (l.bookIds || []).map(bid => resolveSafeRef(idMap, bid)).filter(Boolean);
     const unionBooks = Array.from(new Set([...(match?.bookIds || []), ...mappedIncoming]));
     const incomingNewer = !match || (l.updated || 0) >= (match.updated || 0);
     const finalList = match
@@ -395,17 +407,18 @@ export async function importBackup(file) {
   const notesToPut = [];
   for (const n of data.notes || []) {
     if (!n || !n.id) continue;
-    const mappedBookId = n.bookId ? idMap.get(n.bookId) || n.bookId : '';
-    notesToPut.push({ ...n, bookId: mappedBookId });
+    const mappedBookId = resolveSafeRef(idMap, n.bookId);
+    notesToPut.push({ ...n, id: safeId(n.id), bookId: mappedBookId });
   }
 
   const sessionsToPut = [];
   for (const s of data.sessions || []) {
-    if (!s || !s.date) continue;
+    if (!s || typeof s.date !== 'string' || !SAFE_DATE_RE.test(s.date)) continue;
     const local = sessionByDate.get(s.date);
     const booksMap = { ...(local?.books || {}) };
     for (const [bid, sec] of Object.entries(s.books || {})) {
-      const mappedId = idMap.get(bid) || bid;
+      const mappedId = resolveSafeRef(idMap, bid);
+      if (!mappedId) continue;
       booksMap[mappedId] = Math.max(booksMap[mappedId] || 0, Number(sec) || 0);
     }
     const sumFromBooks = Object.values(booksMap).reduce((a, b) => a + b, 0);
