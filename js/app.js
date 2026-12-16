@@ -257,6 +257,51 @@ function initVisualViewportLock() {
     }
   }
 
+  // Prevent dragging backdrop / non-scrollable modal areas from panning iOS visualViewport
+  // (which causes violent jitter while the soft keyboard is open), while preserving native
+  // smooth scrolling inside genuinely scrollable dialog regions (.gs-body, .dlg, .chk-list, textarea).
+  let dlgTouchY = 0;
+  const getOpenDialog = () => $('#searchDlg[open]') || $('#dlg[open]') || $('#confirmDlg[open]');
+  const findModalScroller = (target, dlg) => {
+    let el = target && target.nodeType === 1 ? target : target && target.parentElement;
+    while (el && el !== dlg) {
+      if (el.scrollHeight > el.clientHeight + 1) {
+        const oy = getComputedStyle(el).overflowY;
+        if (oy === 'auto' || oy === 'scroll') return el;
+      }
+      el = el.parentElement;
+    }
+    return null;
+  };
+  document.addEventListener('touchstart', e => {
+    if (!getOpenDialog() || e.touches.length !== 1) return;
+    dlgTouchY = e.touches[0].clientY;
+  }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    const dlg = getOpenDialog();
+    if (!dlg) return;
+    if (e.touches.length !== 1) {
+      if (e.cancelable) e.preventDefault();
+      return;
+    }
+    const target = e.target;
+    if (target && target.closest && target.closest('input[type="range"]')) return;
+    const curY = e.touches[0].clientY;
+    const dy = curY - dlgTouchY;
+    dlgTouchY = curY;
+
+    const scroller = findModalScroller(target, dlg);
+    if (!scroller) {
+      if (e.cancelable) e.preventDefault();
+      return;
+    }
+    const atTop = scroller.scrollTop <= 0;
+    const atBottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1;
+    if ((atTop && dy > 0) || (atBottom && dy < 0)) {
+      if (e.cancelable) e.preventDefault();
+    }
+  }, { passive: false });
+
   sync();
 }
 

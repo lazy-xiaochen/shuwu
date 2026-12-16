@@ -1337,6 +1337,7 @@ dialog {
   background: var(--bg);
   color: var(--text);
   box-shadow: 0 -12px 44px rgba(0, 0, 0, .3);
+  overscroll-behavior: none;
 }
 
 @media (min-width: 680px) {
