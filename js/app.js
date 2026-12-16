@@ -183,36 +183,90 @@ function initVisualViewportLock() {
   const vv = window.visualViewport;
   if (!vv || !window.matchMedia('(hover: none) and (pointer: coarse)').matches) return;
   const root = document.documentElement;
+  const TEXT_INPUT = 'input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="button"]):not([type="submit"]), textarea, [contenteditable="true"]';
   let raf = 0;
   let lastKey = '';
+  let lastWidth = Math.round(vv.width || window.innerWidth || 0);
+  let blurTimer = 0;
+
+  const isTextInput = el => !!(el && el.matches && el.matches(TEXT_INPUT));
 
   const sync = () => {
     raf = 0;
-    // Only follow keyboard / browser chrome height; page zoom is blocked separately.
+    // Ignore pinch zoom; only track visible area & keyboard offset for overlays.
     if (Math.abs((vv.scale || 1) - 1) > 0.01) return;
     const height = Math.round(vv.height || 0);
+    const top = Math.max(0, Math.round(vv.offsetTop || 0));
+    const width = Math.round(vv.width || 0);
     if (height <= 0) return;
-    const key = String(height);
-    if (key === lastKey) return;
-    lastKey = key;
-    root.style.setProperty('--app-vh', height + 'px');
-    // Reader layout (paged mode) and shelf column counts listen for resize.
-    window.dispatchEvent(new Event('resize'));
+
+    const innerH = window.innerHeight || height;
+    const rawKb = Math.max(0, Math.round(innerH - height));
+    // Distinguish soft keyboard (>110px) from small browser address-bar height changes.
+    const kb = rawKb > 110 ? rawKb : 0;
+
+    const key = `${height}:${top}:${kb}`;
+    if (key !== lastKey) {
+      lastKey = key;
+      root.style.setProperty('--vv-h', height + 'px');
+      root.style.setProperty('--vv-top', top + 'px');
+      root.style.setProperty('--kb-h', kb + 'px');
+    }
+    // Only dispatch window resize when layout width changes (e.g. rotation),
+    // never on keyboard open/close so reader pagination & shelf stay rock-solid.
+    if (width > 0 && width !== lastWidth) {
+      lastWidth = width;
+      window.dispatchEvent(new Event('resize'));
+    }
   };
   const schedule = () => {
     if (!raf) raf = requestAnimationFrame(sync);
   };
 
   vv.addEventListener('resize', schedule);
+  vv.addEventListener('scroll', schedule);
   window.addEventListener('orientationchange', schedule);
+
+  document.addEventListener('focusin', e => {
+    clearTimeout(blurTimer);
+    if (isTextInput(e.target)) {
+      root.classList.add('kb-open');
+      schedule();
+    }
+  });
+  document.addEventListener('focusout', () => {
+    clearTimeout(blurTimer);
+    blurTimer = setTimeout(() => {
+      if (!isTextInput(document.activeElement)) {
+        root.classList.remove('kb-open');
+        if (window.scrollY !== 0 || window.scrollX !== 0) window.scrollTo(0, 0);
+        schedule();
+      }
+    }, 120);
+  });
+  for (const id of ['#dlg', '#searchDlg', '#confirmDlg']) {
+    const el = $(id);
+    if (el) {
+      el.addEventListener('close', () => {
+        if (!isTextInput(document.activeElement)) root.classList.remove('kb-open');
+        setTimeout(() => {
+          if (window.scrollY !== 0 || window.scrollX !== 0) window.scrollTo(0, 0);
+          schedule();
+        }, 80);
+      });
+    }
+  }
+
   sync();
 }
 
 function initZoomGuard() {
   if (!window.matchMedia('(hover: none) and (pointer: coarse)').matches) return;
 
-  // Leave normal interactive controls alone so quick taps on buttons/inputs still work.
-  const INTERACTIVE = 'button, a, input, textarea, select, label, summary, [contenteditable="true"]';
+  // Leave normal interactive controls alone so quick taps on buttons/inputs/cards still work.
+  const INTERACTIVE =
+    'button, a, input, textarea, select, label, summary, [contenteditable="true"], ' +
+    '[role="button"], mark.hl, .book, .rowc, .list-card, .sheet .item, .rs-item, .rs-note, .sr-item, .readrow, .recent';
   const isInteractive = target => !!(target && target.closest && target.closest(INTERACTIVE));
 
   let tracking = false;

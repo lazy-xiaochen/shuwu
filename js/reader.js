@@ -316,23 +316,6 @@ function clearPaged() {
   c.classList.remove('pg');
 }
 
-function safeAreaInsets() {
-  const probe = document.createElement('div');
-  probe.style.cssText =
-    'position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;' +
-    'padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
-  document.body.appendChild(probe);
-  const cs = getComputedStyle(probe);
-  const insets = {
-    top: parseFloat(cs.paddingTop) || 0,
-    right: parseFloat(cs.paddingRight) || 0,
-    bottom: parseFloat(cs.paddingBottom) || 0,
-    left: parseFloat(cs.paddingLeft) || 0,
-  };
-  probe.remove();
-  return insets;
-}
-
 function layoutPaged() {
   if (!R) return;
   const rd = $('#reader');
@@ -351,11 +334,10 @@ function layoutPaged() {
   rd.classList.toggle('spread', useSpread);
 
   const PADX = Math.round(Math.max(16, Math.min(54, VW * (+state.prefs.pad || 0.065))));
-  const safe = safeAreaInsets();
-  sc.style.paddingLeft = PADX + safe.left + 'px';
-  sc.style.paddingRight = PADX + safe.right + 'px';
+  sc.style.paddingLeft = PADX + 'px';
+  sc.style.paddingRight = PADX + 'px';
 
-  const innerVW = Math.max(120, VW - PADX * 2 - safe.left - safe.right);
+  const innerVW = Math.max(120, VW - PADX * 2);
   const padT = 14;
   const padB = 18;
 

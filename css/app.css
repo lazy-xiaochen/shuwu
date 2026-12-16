@@ -6,7 +6,9 @@
 
 * { box-sizing: border-box; touch-action: pan-y; }
 input[type="range"],
-#rcontent pre { touch-action: pan-x pan-y; }
+.hm-wrap, .hm-wrap *,
+#rcontent pre, #rcontent pre * { touch-action: pan-x pan-y; }
+.ptrack, .ptrack * { touch-action: none; }
 
 :root,
 html[data-theme="forest"] {
@@ -288,7 +290,7 @@ main {
   .app-shell {
     flex-direction: column;
     width: 100%;
-    height: var(--app-vh, 100%);
+    height: 100%;
     min-height: 0;
     overflow: hidden;
   }
@@ -333,7 +335,8 @@ main {
     overscroll-behavior-x: none;
     touch-action: pan-y;
   }
-  main { padding-top: 16px; padding-bottom: 28px; }
+  main { padding-top: 16px; padding-bottom: calc(28px + var(--kb-h, 0px)); }
+  html.kb-open .mob-nav { display: none; }
   .mob-nav {
     display: grid;
     flex: none;
@@ -1392,19 +1395,21 @@ dialog::backdrop { background: rgba(18, 24, 20, .48); backdrop-filter: blur(3px)
 
 /* Spotlight Global Search */
 .gs-dlg { width: min(680px, calc(100% - 24px)); margin: 8vh auto auto; border-radius: 16px; overflow: hidden; }
-.gs-wrap { display: flex; flex-direction: column; max-height: 76vh; }
-.gs-top { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--card); }
-.gs-top input { flex: 1; border: 0; background: none; font-size: 14.5px; outline: none; }
-.gs-body { overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 10px 14px 16px; }
+.gs-wrap { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; max-height: 76vh; }
+.gs-top { display: flex; flex: none; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--card); }
+.gs-top input { flex: 1 1 auto; min-width: 0; width: 100%; border: 0; background: none; font-size: 14.5px; outline: none; }
+.gs-top .btn-ghost { flex: none; white-space: nowrap; }
+.gs-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; padding: 10px 14px 16px; }
 .gs-empty { padding: 28px 14px; text-align: center; }
 .gs-hint-title { font-family: "Songti SC", "Noto Serif CJK SC", serif; font-size: 17px; margin-bottom: 6px; }
 .gs-hint-sub { font-size: 12.2px; color: var(--muted); line-height: 1.75; }
 .gs-sec-head { display: flex; justify-content: space-between; font-size: 11px; font-weight: 600; color: var(--faint); padding: 10px 4px 5px; letter-spacing: .5px; }
 .gs-item { display: block; width: 100%; border: 0; background: none; text-align: left; padding: 9px 10px; border-radius: 9px; margin-bottom: 2px; }
 .gs-item:hover { background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
-.gs-it-top { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
-.gs-it-top span { font-size: 11px; color: var(--faint); white-space: nowrap; }
-.gs-it-sub { font-size: 12px; color: var(--muted); margin-top: 3px; line-height: 1.55; }
+.gs-it-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 13px; min-width: 0; }
+.gs-it-top b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gs-it-top span { font-size: 11px; color: var(--faint); white-space: nowrap; max-width: 45%; overflow: hidden; text-overflow: ellipsis; flex: none; }
+.gs-it-sub { font-size: 12px; color: var(--muted); margin-top: 3px; line-height: 1.55; overflow-wrap: anywhere; }
 
 /* ==========================================================================
    04. Immersive 3-Pane / Responsive Reader
@@ -1623,7 +1628,13 @@ dialog::backdrop { background: rgba(18, 24, 20, .48); backdrop-filter: blur(3px)
 .endmark i { display: block; width: 20px; height: 1px; background: currentColor; }
 .endmark b { width: 5px; height: 5px; transform: rotate(45deg); background: currentColor; display: block; }
 
-#reader.paged #rscroll { overflow: hidden; }
+#reader.paged #rscroll {
+  overflow: hidden;
+  left: env(safe-area-inset-left);
+  right: env(safe-area-inset-right);
+}
+#reader.paged.side-l #rscroll { left: calc(248px + env(safe-area-inset-left)); }
+#reader.paged.side-r #rscroll { right: calc(286px + env(safe-area-inset-right)); }
 #reader.paged #rcontent { max-width: none; margin: 0; padding: 0; box-sizing: border-box; column-fill: auto; overflow: visible; }
 #rcontent.pg { transition: transform .2s cubic-bezier(.22, 1, .36, 1); }
 
@@ -1875,29 +1886,65 @@ kbd { display: inline-block; padding: 2px 7px; border-radius: 5px; border: 1px s
   #toast { bottom: calc(env(safe-area-inset-bottom) + 76px); }
 }
 
-/* Keyboard-aware visual viewport (CSS vars are updated in app.js on touch devices). */
+/* Keyboard-aware visual viewport for floating overlays only (never shifts app shell/header/nav). */
 @media (hover: none) and (pointer: coarse) {
-  #reader {
+  .sheet {
+    top: calc(var(--vv-top, 0px) + var(--vv-h, 100vh));
     bottom: auto;
-    height: var(--app-vh, 100%);
+    transform: translateY(-100%);
+    max-height: calc(var(--vv-h, 100vh) * 0.78);
   }
-  .sheet { max-height: calc(var(--app-vh, 100vh) * 0.78); }
-  .mkl { max-height: calc(var(--app-vh, 100vh) * 0.52); }
+  .mkl { max-height: calc(var(--vv-h, 100vh) * 0.52); }
+}
+@media (min-width: 760px) and (hover: none) and (pointer: coarse) {
+  .sheet { transform: translate(-50%, -100%); }
 }
 @media (max-width: 859px), (orientation: landscape) and (max-height: 500px) and (hover: none) and (pointer: coarse) {
   #dlg {
-    top: var(--app-vh, 100vh);
+    width: min(560px, calc(100% - 24px));
+    border-radius: 16px;
+    top: calc(var(--vv-top, 0px) + (max(env(safe-area-inset-top), 12px) + var(--vv-h, 100vh)) / 2);
     bottom: auto;
     margin: 0 auto;
-    max-height: calc(var(--app-vh, 100vh) * 0.9);
-    transform: translateY(-100%);
+    max-height: calc(var(--vv-h, 100vh) - max(env(safe-area-inset-top), 12px) - 20px);
+    transform: translateY(-50%);
+    overflow: hidden;
   }
-  #dlg .dlg { max-height: calc(var(--app-vh, 100vh) * 0.86); }
+  #dlg[open] {
+    display: flex;
+    flex-direction: column;
+  }
+  #dlg .dlg {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+    padding: 16px 18px 18px;
+  }
   #searchDlg {
-    top: 8vh;
+    top: calc(var(--vv-top, 0px) + max(env(safe-area-inset-top), 10px) + 6px);
     bottom: auto;
     margin: 0 auto;
-    max-height: calc(var(--app-vh, 100vh) * 0.9);
+    width: min(680px, calc(100% - 20px));
+    max-height: calc(var(--vv-h, 100vh) - max(env(safe-area-inset-top), 10px) - 20px);
+    overflow: hidden;
   }
-  #searchDlg .gs-wrap { max-height: calc(var(--app-vh, 100vh) * 0.76); }
+  #searchDlg[open] {
+    display: flex;
+    flex-direction: column;
+  }
+  #searchDlg .gs-wrap {
+    max-height: none;
+    height: 100%;
+  }
+  #searchDlg .gs-top {
+    padding: 8px 12px;
+    gap: 8px;
+  }
+  #searchDlg .gs-top .btn-ghost {
+    padding: 0 8px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 420px) {
+  #dlg .two { grid-template-columns: 1fr; }
 }
